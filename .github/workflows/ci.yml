@@ -24,7 +24,7 @@ jobs:
 
   deploy:
     needs: verify
-    if: github.event_name == 'push' && vars.DEPLOY_PAGES == 'true'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: '${{ steps.page.outputs.page_url }}' }

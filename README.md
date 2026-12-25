@@ -4,7 +4,7 @@
 
 ## 裝到手機
 
-先部署（見下方），再用手機開網址：
+用手機開 <https://jasonyuyang.github.io/Whale-Radar/>：
 
 - **iPhone**：Safari → 分享 → 加入主畫面
 - **Android**：Chrome → ⋮ → 加到主畫面／安裝應用程式
@@ -45,7 +45,7 @@ npm run serve    # http://127.0.0.1:4173
 
 ## 部署
 
-Settings → Pages → Source 選 GitHub Actions，再到 Settings → Secrets and variables → Actions → Variables 新增 `DEPLOY_PAGES` = `true`。之後推到 `main`，測試通過就會自動上線。免費方案的 Pages 需要公開 repo。
+Settings → Pages → Source 選 GitHub Actions。之後推到 `main`，測試通過就會自動上線。免費方案的 Pages 需要公開 repo。
 
 ## 審查流程
 
