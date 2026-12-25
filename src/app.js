@@ -1,0 +1,186 @@
+import { MIN_DAYS, MIN_POOL, WEIGHTS, money, nearestLiq } from './core.js';
+import { load, refresh, save, withPool } from './radar.js';
+
+/** @typedef {import('./core.js').Position} Position */
+
+const EVERY = 60_000;
+let state = load();
+/** @type {string|null} */
+let open = null;
+/** @type {string|null} */
+let error = null;
+let busy = false;
+
+/** @template {HTMLElement} T @param {string} id @returns {T} */
+const $ = (id) => /** @type {T} */ (document.getElementById(id));
+
+/** @param {string} tag @param {Record<string, any>} [props] @param {(Node|string|null)[]} kids */
+function h(tag, props = {}, ...kids) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.filter((k) => k !== null));
+  return el;
+}
+
+/** @param {number} t */
+const clock = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
+/** @param {string} address */
+const nameOf = (address) => state.pool.find((p) => p.address === address)?.name ?? address.slice(0, 6);
+/** @param {number|null} v */
+const pct = (v) => (v === null ? '無' : `${v.toFixed(1)}%`);
+
+/** @param {number[]} values */
+function sparkline(values) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 72 32');
+  svg.setAttribute('aria-hidden', 'true');
+  if (values.length < 2) return svg;
+  const lo = Math.min(0, ...values);
+  const span = Math.max(0, ...values) - lo || 1;
+  /** @param {number} v */
+  const y = (v) => (30 - ((v - lo) / span) * 28).toFixed(1);
+  /** @param {string} d @param {string} cls */
+  const path = (d, cls) => {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('class', cls);
+    svg.append(p);
+  };
+  path(`M0 ${y(0)}H72`, 'zero');
+  path(`M${values.map((v, i) => `${((i / (values.length - 1)) * 72).toFixed(1)} ${y(v)}`).join('L')}`, 'line');
+  svg.classList.add(values[values.length - 1] >= 0 ? 'up' : 'down');
+  return svg;
+}
+
+/** @param {Position} p */
+const side = (p) => h('span', { className: p.size > 0 ? 'up' : 'down' }, p.size > 0 ? '做多' : '做空');
+
+/** @param {string} address @param {number} i */
+function boardRow(address, i) {
+  const r = state.ranked.find((x) => x.address === address);
+  const positions = state.snapshots[address]?.positions ?? [];
+  const main = positions[0];
+  const liq = nearestLiq(positions);
+  const failed = state.failed.includes(address);
+  const act = state.events.find((e) => e.address === address)?.text;
+  const hedged = state.extras[address]?.hedges.length;
+  const li = h('li');
+  li.append(h('button', {
+    className: 'row', type: 'button', ariaExpanded: String(open === address),
+    onclick: () => { open = open === address ? null : address; render(); },
+  },
+    h('span', {},
+      h('span', { className: 'name' }, `${i + 1}　${nameOf(address)}`, act ? h('span', { className: 'act' }, act) : null),
+      failed ? h('span', { className: 'sub down' }, '讀不到，顯示舊資料')
+        : main ? h('span', { className: 'sub' }, side(main), ` ${main.coin} ${money(main.value)}`,
+          positions.length > 1 ? ` +${positions.length - 1}` : '', hedged ? '・疑似對沖' : '')
+          : h('span', { className: 'sub' }, '空倉')),
+    sparkline((state.history[address]?.week ?? []).map((p) => p.pnl)),
+    h('span', { className: 'right' },
+      h('span', { className: 'score' }, r ? `${Math.round(r.score)} 分` : '—'),
+      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `離強平 ${pct(liq)}`)),
+  ));
+  if (open === address && r) li.append(detail(r, positions));
+  return li;
+}
+
+/** @param {import('./core.js').Ranked} r @param {Position[]} positions */
+function detail(r, positions) {
+  /** @param {string} label @param {string} raw @param {number} points @param {number} weight */
+  const line = (label, raw, points, weight) => h('tr', {},
+    h('th', { scope: 'row' }, label), h('td', {}, raw), h('td', {}, points.toFixed(0)),
+    h('td', {}, `×${Math.round(weight * 100)}%`), h('td', {}, (points * weight).toFixed(1)));
+  return h('div', { className: 'detail' },
+    h('table', {},
+      h('thead', {}, h('tr', {}, ...['指標', '數值', '百分位', '權重', '得分'].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {},
+        line('Sharpe', r.stats.sharpe.toFixed(2), r.parts.sharpe, WEIGHTS.sharpe),
+        line('最大回撤', pct(r.stats.drawdown), r.parts.drawdown, WEIGHTS.drawdown),
+        line('風控', `${r.risk.leverage.toFixed(1)}倍`, r.parts.risk, WEIGHTS.risk),
+        line('賺錢天數', pct(r.stats.consistency), r.parts.consistency, WEIGHTS.consistency)),
+      h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', colSpan: 4 }, `總分（${r.stats.days} 天資料）`), h('td', {}, r.score.toFixed(1))))),
+    ...positions.slice(0, 5).map((p) => h('p', {}, side(p),
+      ` ${p.coin} ${money(p.value)}・${p.leverage} 倍・`,
+      h('span', { className: p.upnl >= 0 ? 'up' : 'down' }, `${p.upnl >= 0 ? '浮盈' : '浮虧'} ${money(Math.abs(p.upnl))}`),
+      `・離強平 ${pct(p.liqPct)}`)),
+    h('p', { className: 'sub' }, r.address));
+}
+
+function render() {
+  const stale = state.updatedAt > 0 && Date.now() - state.updatedAt > 5 * EVERY;
+  $('status').textContent = busy ? '更新中…'
+    : state.updatedAt ? `${clock(state.updatedAt)} 讀到${stale ? '（過期）' : ''}` : '還沒有資料';
+  /** @type {HTMLButtonElement} */ ($('refresh')).disabled = busy;
+
+  const notices = [
+    error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
+    state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶資料足夠，樣本太少，排名僅供參考。`,
+  ].filter(Boolean);
+  $('notice').hidden = notices.length === 0;
+  $('notice').textContent = notices.join(' ');
+
+  const mains = state.board.flatMap((a) => state.snapshots[a]?.positions.slice(0, 1) ?? []);
+  $('summary').textContent = state.updatedAt
+    ? `前 ${state.board.length} 名：多 ${mains.filter((p) => p.size > 0).length}・空 ${mains.filter((p) => p.size < 0).length}　有效帳戶 ${state.ranked.length}/${state.pool.length}`
+    : '';
+  $('board').replaceChildren(...state.board.map(boardRow));
+
+  const events = state.events.slice(0, 20);
+  $('events-section').hidden = events.length === 0;
+  $('events').replaceChildren(...events.map((e) => h('li', {}, h('span', {}, `${nameOf(e.address)}　${e.text}`), h('span', { className: 'sub' }, clock(e.t)))));
+
+  $('all').replaceChildren(
+    ...state.ranked.map((r) => h('li', {}, h('span', {}, `${r.rank}　${nameOf(r.address)}`), h('span', {}, r.score.toFixed(1)))),
+    ...state.pool.filter((p) => state.updatedAt && !state.ranked.some((r) => r.address === p.address))
+      .map((p) => h('li', { className: 'sub' }, h('span', {}, p.name), h('span', {}, state.history[p.address] ? `不足 ${MIN_DAYS} 天` : '讀不到'))));
+
+  $('accounts').replaceChildren(...state.pool.map((p) => h('li', {},
+    h('span', {}, p.name, h('span', { className: 'sub' }, `${p.address.slice(0, 8)}…${p.address.slice(-4)}`)),
+    h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => setPool(state.pool.filter((x) => x !== p)) }, '移除'))));
+}
+
+async function update() {
+  if (busy || state.pool.length === 0) return;
+  busy = true;
+  render();
+  const started = state;
+  // The pool may be edited while the request runs. setPool always replaces `state`.
+  let edited = false;
+  try {
+    const next = await refresh(started);
+    edited = state !== started;
+    state = edited ? withPool(next, state.pool) : next;
+    error = null;
+    save(state);
+  } catch (e) {
+    edited = state !== started;
+    error = e instanceof Error ? e.message : String(e);
+  }
+  busy = false;
+  render();
+  if (edited) update();
+}
+
+/** @param {{address:string, name:string}[]} pool */
+function setPool(pool) {
+  state = withPool(state, pool);
+  save(state);
+  render();
+  update();
+}
+
+$('refresh').onclick = update;
+$('add').onsubmit = (e) => {
+  e.preventDefault();
+  const form = /** @type {HTMLFormElement} */ (e.target);
+  const data = new FormData(form);
+  const address = String(data.get('address')).trim().toLowerCase();
+  if (state.pool.some((p) => p.address === address)) return;
+  setPool([...state.pool, { address, name: String(data.get('name')).trim() || address.slice(0, 6) }]);
+  form.reset();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+setInterval(() => { if (!document.hidden) update(); }, EVERY);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+
+render();
+update();
