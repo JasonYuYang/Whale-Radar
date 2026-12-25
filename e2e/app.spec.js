@@ -5,16 +5,17 @@ const DAY = 864e5;
 
 /** Fake exchange. Lower index means steadier gains, so the pool order is the expected ranking. @param {import('@playwright/test').Page} page */
 async function fake(page) {
-  const world = { down: false, requests: 0, size: /** @type {Record<string, number>} */ ({}) };
+  const world = { down: false, requests: 0, failing: '', size: /** @type {Record<string, number>} */ ({}) };
   await page.route('https://api.hyperliquid.xyz/info', async (route) => {
     if (world.down) return route.abort();
     world.requests++;
     const { type, user } = route.request().postDataJSON();
+    if (type === world.failing) return route.fulfill({ status: 500 });
     const i = Math.max(0, DEFAULT_POOL.findIndex((p) => p.address === user));
     const now = Date.now();
     const series = Array.from({ length: 31 }, (_, d) => [now - (30 - d) * DAY, String(d * 5000 + (d % 2) * 900 * (i + 1))]);
     const period = { pnlHistory: series, accountValueHistory: series.map(([t]) => [t, '1000000']) };
-    const size = world.size[user] ?? (i % 2 ? -100 : 100);
+    const size = world.size[user] ?? (i % 2 ? -1000 : 1000);
     /** @type {Record<string, unknown>} */
     const bodies = {
       portfolio: [['week', period], ['month', period]],
@@ -56,7 +57,7 @@ test('a flipped position is reported, and an outage keeps old data', async ({ pa
   const world = await fake(page);
   await page.goto('/');
   await expect(page.locator('#board > li')).toHaveCount(6);
-  world.size[DEFAULT_POOL[0].address] = -100;
+  world.size[DEFAULT_POOL[0].address] = -1000;
   await page.getByRole('button', { name: '重新整理' }).click();
   await expect(page.locator('#board > li').first()).toContainText('反手 BTC');
   world.down = true;
@@ -85,4 +86,53 @@ test('first open without a network says what to do', async ({ page }) => {
   (await fake(page)).down = true;
   await page.goto('/');
   await expect(page.locator('#notice')).toContainText('請檢查網路');
+});
+
+test('hedge status is readable at 320px and focus survives a render', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const world = await fake(page);
+  world.failing = 'subAccounts';
+  await page.goto('/');
+  const row = page.locator('#board > li').first().getByRole('button');
+  const line = row.locator('.sub').first();
+  await expect(line).toContainText('對沖不明');
+  expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(row).toBeFocused();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('an account removed in one tab stays removed after another tab refreshes', async ({ page, context }) => {
+  await fake(page);
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  const other = await context.newPage();
+  await fake(other);
+  await other.goto('/');
+  await expect(other.locator('#status')).toContainText('讀到');
+  await page.locator('#pool > summary').click();
+  await page.getByRole('button', { name: '移除 麻吉' }).click();
+  await expect(page.locator('#status')).toContainText('讀到');
+  await other.getByRole('button', { name: '重新整理' }).click();
+  await expect(other.locator('#status')).toContainText('讀到');
+  await page.reload();
+  await expect(page.locator('#accounts')).not.toContainText('麻吉');
+});
+
+test.describe('installed app', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('opens from cache when the network hangs or is gone', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Playwright can only intercept service worker traffic in Chromium');
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await context.route('**/*', () => {});
+    await page.reload({ waitUntil: 'commit', timeout: 8000 });
+    await expect(page.getByRole('heading', { name: '大戶輪動雷達' })).toBeVisible();
+    await context.unroute('**/*');
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator('#notice')).toContainText('請檢查網路');
+  });
 });

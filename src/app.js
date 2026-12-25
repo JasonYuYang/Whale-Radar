@@ -1,5 +1,5 @@
-import { MIN_DAYS, MIN_POOL, WEIGHTS, money, nearestLiq } from './core.js';
-import { load, refresh, save, withPool } from './radar.js';
+import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeStats, findHedges, money, nearestLiq } from './core.js';
+import { KEY, elsewhereOf, isCurrent, load, refresh, save, withPool } from './radar.js';
 
 /** @typedef {import('./core.js').Position} Position */
 
@@ -22,7 +22,11 @@ function h(tag, props = {}, ...kids) {
 }
 
 /** @param {number} t */
-const clock = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
+const clock = (t) => {
+  const d = new Date(t);
+  const day = d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `;
+  return day + d.toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
+};
 /** @param {string} address */
 const nameOf = (address) => state.pool.find((p) => p.address === address)?.name ?? address.slice(0, 6);
 /** @param {number|null} v */
@@ -60,19 +64,20 @@ function boardRow(address, i) {
   const positions = state.snapshots[address]?.positions ?? [];
   const main = positions[0];
   const liq = nearestLiq(positions);
-  const failed = state.failed.includes(address);
+  const current = isCurrent(state, address, Date.now());
   const act = state.events.find((e) => e.address === address)?.text;
-  const hedged = state.extras[address]?.hedges.length;
+  const elsewhere = elsewhereOf(state, address, Date.now());
+  const hedge = !elsewhere ? '・對沖不明' : findHedges(positions, elsewhere).length ? '・疑似對沖' : '';
   const li = h('li');
   li.append(h('button', {
-    className: 'row', type: 'button', ariaExpanded: String(open === address),
+    className: 'row', type: 'button', id: `row-${address}`, ariaExpanded: String(open === address),
     onclick: () => { open = open === address ? null : address; render(); },
   },
     h('span', {},
       h('span', { className: 'name' }, `${i + 1}　${nameOf(address)}`, act ? h('span', { className: 'act' }, act) : null),
-      failed ? h('span', { className: 'sub down' }, '讀不到，顯示舊資料')
-        : main ? h('span', { className: 'sub' }, side(main), ` ${main.coin} ${money(main.value)}`,
-          positions.length > 1 ? ` +${positions.length - 1}` : '', hedged ? '・疑似對沖' : '')
+      current ? null : h('span', { className: 'sub down' }, '讀不到最新資料，以下是舊的'),
+      main ? h('span', { className: 'sub' }, side(main), ` ${main.coin} ${money(main.value)}`,
+          positions.length > 1 ? ` +${positions.length - 1}` : '', hedge)
           : h('span', { className: 'sub' }, '空倉')),
     sparkline((state.history[address]?.week ?? []).map((p) => p.pnl)),
     h('span', { className: 'right' },
@@ -106,6 +111,7 @@ function detail(r, positions) {
 }
 
 function render() {
+  const focused = document.activeElement?.id;
   const stale = state.updatedAt > 0 && Date.now() - state.updatedAt > 5 * EVERY;
   $('status').textContent = busy ? '更新中…'
     : state.updatedAt ? `${clock(state.updatedAt)} 讀到${stale ? '（過期）' : ''}` : '還沒有資料';
@@ -113,7 +119,9 @@ function render() {
 
   const notices = [
     error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
-    state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶資料足夠，樣本太少，排名僅供參考。`,
+    state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
+    state.rankedAt && Date.now() - state.rankedAt > DAY + 5 * EVERY && `分數是 ${clock(state.rankedAt)} 算的，還沒能更新。`,
+    state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,
   ].filter(Boolean);
   $('notice').hidden = notices.length === 0;
   $('notice').textContent = notices.join(' ');
@@ -131,28 +139,38 @@ function render() {
   $('all').replaceChildren(
     ...state.ranked.map((r) => h('li', {}, h('span', {}, `${r.rank}　${nameOf(r.address)}`), h('span', {}, r.score.toFixed(1)))),
     ...state.pool.filter((p) => state.updatedAt && !state.ranked.some((r) => r.address === p.address))
-      .map((p) => h('li', { className: 'sub' }, h('span', {}, p.name), h('span', {}, state.history[p.address] ? `不足 ${MIN_DAYS} 天` : '讀不到'))));
+      .map((p) => h('li', { className: 'sub' }, h('span', {}, p.name), h('span', {}, whyUnranked(p.address)))));
 
   $('accounts').replaceChildren(...state.pool.map((p) => h('li', {},
     h('span', {}, p.name, h('span', { className: 'sub' }, `${p.address.slice(0, 8)}…${p.address.slice(-4)}`)),
     h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => setPool(state.pool.filter((x) => x !== p)) }, '移除'))));
+  if (focused?.startsWith('row-')) document.getElementById(focused)?.focus();
 }
+
+/** @param {string} address */
+function whyUnranked(address) {
+  if (!isCurrent(state, address, Date.now())) return '讀不到';
+  return computeStats(state.history[address].month) ? '幾乎空倉' : `不足 ${MIN_DAYS} 天`;
+}
+
+/** @param {typeof state} a @param {typeof state} b */
+const samePool = (a, b) => JSON.stringify(a.pool) === JSON.stringify(b.pool);
 
 async function update() {
   if (busy || state.pool.length === 0) return;
   busy = true;
   render();
   const started = state;
-  // The pool may be edited while the request runs. setPool always replaces `state`.
+  // The pool may be edited while the request runs, here or in another tab.
   let edited = false;
   try {
     const next = await refresh(started);
-    edited = state !== started;
+    edited = !samePool(state, started);
     state = edited ? withPool(next, state.pool) : next;
     error = null;
     save(state);
   } catch (e) {
-    edited = state !== started;
+    edited = !samePool(state, started);
     error = e instanceof Error ? e.message : String(e);
   }
   busy = false;
@@ -179,6 +197,7 @@ $('add').onsubmit = (e) => {
   form.reset();
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); render(); } });
 setInterval(() => { if (!document.hidden) update(); }, EVERY);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 

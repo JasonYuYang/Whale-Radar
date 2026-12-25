@@ -10,6 +10,7 @@ export const WEIGHTS = { sharpe: 0.35, drawdown: 0.25, risk: 0.25, consistency: 
 const MIN_EQUITY = 10_000;
 const SAMPLE_TOLERANCE = 13 * 36e5;
 const DUST_SHARE = 0.05;
+const MIN_LEVERAGE = 0.1;
 const SIZE_CHANGE = 0.05;
 const HEDGE_SHARE = 0.2;
 const MAX_LEVERAGE = 1000; // finite, so it survives JSON storage
@@ -18,7 +19,7 @@ const MAX_LEVERAGE = 1000; // finite, so it survives JSON storage
 /** @typedef {{coin:string, size:number, value:number, price:number, leverage:number, upnl:number, liqPct:number|null}} Position */
 /** @typedef {{days:number, sharpe:number, drawdown:number, consistency:number}} Stats */
 /** @typedef {{leverage:number, liqPct:number}} Risk */
-/** @typedef {{address:string, stats:Stats|null, risk:Risk}} Candidate */
+/** @typedef {{address:string, stats:Stats|null, risk:Risk|null}} Candidate */
 /** @typedef {{sharpe:number, drawdown:number, risk:number, consistency:number}} Parts */
 /** @typedef {{address:string, rank:number, score:number, parts:Parts, stats:Stats, risk:Risk}} Ranked */
 /** @typedef {{t:number, address:string, text:string}} Event */
@@ -108,18 +109,24 @@ export function computeStats(points) {
   };
 }
 
-/** Nearest liquidation, ignoring positions too small to matter. @param {Position[]} positions */
+/** Nearest liquidation, ignoring positions tiny next to the largest. @param {Position[]} positions */
 export function nearestLiq(positions) {
-  const total = positions.reduce((s, p) => s + p.value, 0);
-  const real = positions.filter((p) => p.liqPct !== null && p.value >= total * DUST_SHARE);
+  const largest = Math.max(0, ...positions.map((p) => p.value));
+  const real = positions.filter((p) => p.liqPct !== null && p.value >= largest * DUST_SHARE);
   return real.length ? Math.min(...real.map((p) => /** @type {number} */ (p.liqPct))) : null;
 }
 
-/** @param {Position[]} positions @param {number} equity @returns {Risk} */
+/**
+ * Null when the account holds next to nothing. An empty account is not "safe",
+ * there is just nothing to follow, so it is left out of the ranking.
+ * @param {Position[]} positions @param {number} equity @returns {Risk|null}
+ */
 export function computeRisk(positions, equity) {
   const total = positions.reduce((s, p) => s + p.value, 0);
+  const leverage = equity > 0 ? Math.min(MAX_LEVERAGE, total / equity) : MAX_LEVERAGE;
+  if (total === 0 || leverage < MIN_LEVERAGE) return null;
   return {
-    leverage: total === 0 ? 0 : equity > 0 ? Math.min(MAX_LEVERAGE, total / equity) : MAX_LEVERAGE,
+    leverage,
     liqPct: Math.min(100, nearestLiq(positions) ?? 100),
   };
 }
@@ -134,7 +141,7 @@ function percentile(all, v) {
 
 /** @param {Candidate[]} pool @returns {Ranked[]} */
 export function rankPool(pool) {
-  const ok = pool.flatMap((c) => (c.stats ? [{ ...c, stats: c.stats }] : []));
+  const ok = pool.flatMap((c) => (c.stats && c.risk ? [{ ...c, stats: c.stats, risk: c.risk }] : []));
   /** @param {(c: typeof ok[number]) => number} f */
   const scorer = (f) => {
     const all = ok.map(f);
@@ -169,20 +176,28 @@ export function rotate(board, ranked) {
   return [...kept, ...fresh].sort((a, b) => a.rank - b.rank).map((r) => r.address);
 }
 
-/** @param {Position[]} before @param {Position[]} after @returns {string[]} */
-export function describeTrades(before, after) {
-  const old = new Map(before.map((p) => [p.coin, p.size]));
-  const now = new Map(after.map((p) => [p.coin, p.size]));
-  return [...new Set([...now.keys(), ...old.keys()])].flatMap((coin) => {
-    const a = old.get(coin) ?? 0;
-    const b = now.get(coin) ?? 0;
+/** @param {Position[]} positions @returns {Record<string, number>} */
+export const sizesOf = (positions) => Object.fromEntries(positions.map((p) => [p.coin, p.size]));
+
+/**
+ * Compare with the sizes last reported, not last read, so slow changes add up.
+ * @param {Record<string, number>} base @param {Position[]} after
+ * @returns {{texts:string[], base:Record<string, number>}}
+ */
+export function describeTrades(base, after) {
+  const now = sizesOf(after);
+  const next = { ...now };
+  const texts = [...new Set([...Object.keys(now), ...Object.keys(base)])].flatMap((coin) => {
+    const a = base[coin] ?? 0;
+    const b = now[coin] ?? 0;
     if (a === 0) return [`開倉 ${coin}`];
     if (b === 0) return [`清倉 ${coin}`];
     if (Math.sign(a) !== Math.sign(b)) return [`反手 ${coin}`];
     const change = Math.abs(b) / Math.abs(a) - 1;
-    if (Math.abs(change) < SIZE_CHANGE) return [];
+    if (Math.abs(change) < SIZE_CHANGE) { next[coin] = a; return []; }
     return [`${change > 0 ? '加倉' : '減倉'} ${coin}`];
   });
+  return { texts, base: next };
 }
 
 /** Money entering or leaving the address. Moves within it are ignored. @param {any} raw @param {string} address @returns {Event[]} */
@@ -205,18 +220,24 @@ export function parseTransfers(raw, address) {
   });
 }
 
-/** Coins where spot or a sub-account holds the opposite side. @param {Position[]} positions @param {any} spot @param {any} subs */
-export function findHedges(positions, spot, subs) {
-  /** @type {Map<string, number>} */
-  const other = new Map();
+/** What the owner holds outside the main perp account. @param {any} spot @param {any} subs @returns {Record<string, number>} */
+export function holdingsElsewhere(spot, subs) {
+  if (!Array.isArray(spot?.balances)) throw new Error('現貨格式不符');
+  /** @type {Record<string, number>} */
+  const other = {};
   /** @param {string} coin @param {number} size */
-  const add = (coin, size) => other.set(coin, (other.get(coin) ?? 0) + size);
+  const add = (coin, size) => { other[coin] = (other[coin] ?? 0) + size; };
   /** @type {Record<string,string>} */
   const wrapped = { UBTC: 'BTC', UETH: 'ETH', USOL: 'SOL' };
-  for (const b of spot?.balances ?? []) add(wrapped[b.coin] ?? b.coin, num(b.total));
+  for (const b of spot.balances) add(wrapped[b.coin] ?? b.coin, num(b.total));
   for (const s of subs ?? []) for (const p of parsePositions(s.clearinghouseState)) add(p.coin, p.size);
+  return other;
+}
+
+/** Coins held the opposite way elsewhere. @param {Position[]} positions @param {Record<string, number>} elsewhere */
+export function findHedges(positions, elsewhere) {
   return positions
-    .filter((p) => (other.get(p.coin) ?? 0) * -Math.sign(p.size) >= Math.abs(p.size) * HEDGE_SHARE)
+    .filter((p) => (elsewhere[p.coin] ?? 0) * -Math.sign(p.size) >= Math.abs(p.size) * HEDGE_SHARE)
     .map((p) => p.coin);
 }
 

@@ -28,6 +28,7 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
   width: 100%; min-height: 64px; padding: 10px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;
 }
 .row > span { min-width: 0; }
+.row > span:first-child .sub { white-space: normal; }
 .name { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .right { text-align: right; }

@@ -2,21 +2,23 @@
 
 import { info, settle } from './api.js';
 import {
-  DAY, computeRisk, computeStats, describeTrades, findHedges,
-  parsePortfolio, parsePositions, parseTransfers, rankPool, rotate,
+  DAY, computeRisk, computeStats, describeTrades, holdingsElsewhere,
+  parsePortfolio, parsePositions, parseTransfers, rankPool, rotate, sizesOf,
 } from './core.js';
 import { DEFAULT_POOL } from './pool.js';
 
 const HOUR = 36e5;
-const KEY = 'whale-radar-v1';
+const FRESH = 3 * HOUR;
+const RETRY = 10 * 60_000;
+export const KEY = 'whale-radar-v1';
 
 /** @typedef {import('./core.js').Point} Point */
 /** @typedef {import('./core.js').Position} Position */
 /** @typedef {import('./core.js').Ranked} Ranked */
 /** @typedef {import('./core.js').Event} Event */
 /** @typedef {{t:number, week:Point[], month:Point[]}} History */
-/** @typedef {{t:number, positions:Position[]}} Snapshot */
-/** @typedef {{t:number, hedges:string[]}} Extra */
+/** @typedef {{t:number, positions:Position[], base:Record<string, number>}} Snapshot */
+/** @typedef {{t:number, elsewhere:Record<string, number>}} Extra */
 /**
  * @typedef {object} State
  * @property {{address:string, name:string}[]} pool
@@ -25,7 +27,9 @@ const KEY = 'whale-radar-v1';
  * @property {Record<string, Extra>} extras
  * @property {string[]} board
  * @property {Ranked[]} ranked
- * @property {number} rankedAt 0 forces a new ranking
+ * @property {number} rankedAt when the daily ranking was settled, 0 forces a new one
+ * @property {number} tryingSince when the current ranking attempt began, 0 when settled
+ * @property {boolean} provisional the board was built from an incomplete first load
  * @property {Event[]} events
  * @property {string[]} failed addresses whose positions did not load last time
  * @property {number} updatedAt
@@ -33,7 +37,7 @@ const KEY = 'whale-radar-v1';
 
 /** @returns {State} */
 export function emptyState(pool = DEFAULT_POOL) {
-  return { pool, history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, events: [], failed: [], updatedAt: 0 };
+  return { pool, history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
 }
 
 /** @returns {State} */
@@ -54,7 +58,18 @@ export function save(s) {
 /** @param {State} s @param {{address:string, name:string}[]} pool @returns {State} */
 export function withPool(s, pool) {
   const has = new Set(pool.map((p) => p.address));
-  return { ...s, pool, board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0 };
+  return { ...s, pool, board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0, tryingSince: 0 };
+}
+
+/** Everything needed to describe this account is recent. @param {State} s @param {string} address @param {number} now */
+export function isCurrent(s, address, now) {
+  return now - (s.history[address]?.t ?? 0) < FRESH && !s.failed.includes(address) && address in s.snapshots;
+}
+
+/** Hedge data, or null when it is missing or old. @param {State} s @param {string} address @param {number} now */
+export function elsewhereOf(s, address, now) {
+  const e = s.extras[address];
+  return e && now - e.t < HOUR ? e.elsewhere : null;
 }
 
 /** @param {State} prev @param {number} now @returns {Promise<State>} */
@@ -77,43 +92,30 @@ export async function refresh(prev, now = Date.now()) {
     const address = addresses[i];
     if (r.status === 'rejected') { s.failed.push(address); return; }
     const before = s.snapshots[address];
-    if (before) events.push(...describeTrades(before.positions, r.value).map((text) => ({ t: now, address, text })));
-    s.snapshots[address] = { t: now, positions: r.value };
+    let base = sizesOf(r.value);
+    // After a day without a reading, nobody knows when the change happened.
+    if (before && now - before.t < DAY) {
+      const trades = describeTrades(before.base, r.value);
+      base = trades.base;
+      events.push(...trades.texts.map((text) => ({ t: now, address, text })));
+    }
+    s.snapshots[address] = { t: now, positions: r.value, base };
   });
   if (s.failed.length === addresses.length) throw new Error('連不上 Hyperliquid');
 
-  if (now - s.rankedAt >= DAY) {
-    const ready = addresses.filter((a) => s.history[a] && s.snapshots[a]);
-    s.ranked = rankPool(ready.map((address) => {
-      const month = s.history[address].month;
-      return {
-        address, stats: computeStats(month),
-        risk: computeRisk(s.snapshots[address].positions, month[month.length - 1]?.equity ?? 0),
-      };
-    }));
-    const board = rotate(s.board, s.ranked);
-    if (s.board.length) {
-      for (const a of board) if (!s.board.includes(a)) events.push({ t: now, address: a, text: '新進' });
-      for (const a of s.board) if (!board.includes(a)) events.push({ t: now, address: a, text: '換出' });
-    }
-    s.board = board;
-    // An incomplete load must not lock in a ranking for a whole day.
-    s.rankedAt = ready.length === addresses.length ? now : 0;
-  }
+  if (now - s.rankedAt >= DAY) rank(s, addresses, events, now);
 
-  const due = s.board.filter((a) => now - (s.extras[a]?.t ?? 0) >= HOUR / 6);
-  const extras = await settle(due, async (user) => {
-    const [ledger, spot, subs] = await Promise.all([
-      info({ type: 'userNonFundingLedgerUpdates', user, startTime: now - DAY }),
+  const due = s.board.filter((a) => now - (s.extras[a]?.t ?? 0) >= RETRY);
+  await settle(due, async (user) => {
+    const [ledger, spot, subs] = await Promise.allSettled([
+      info({ type: 'userNonFundingLedgerUpdates', user, startTime: now - DAY }).then((raw) => parseTransfers(raw, user)),
       info({ type: 'spotClearinghouseState', user }),
       info({ type: 'subAccounts', user }),
     ]);
-    return { transfers: parseTransfers(ledger, user), hedges: findHedges(s.snapshots[user].positions, spot, subs) };
-  });
-  extras.forEach((r, i) => {
-    if (r.status === 'rejected') return;
-    s.extras[due[i]] = { t: now, hedges: r.value.hedges };
-    events.push(...r.value.transfers);
+    if (ledger.status === 'fulfilled') events.push(...ledger.value);
+    if (spot.status === 'fulfilled' && subs.status === 'fulfilled') {
+      s.extras[user] = { t: now, elsewhere: holdingsElsewhere(spot.value, subs.value) };
+    }
   });
 
   const seen = new Set();
@@ -123,4 +125,34 @@ export async function refresh(prev, now = Date.now()) {
     .sort((a, b) => b.t - a.t);
   s.updatedAt = now;
   return s;
+}
+
+/**
+ * Rank at most once a day. When some accounts did not load, keep retrying for a
+ * while before settling for what is there, and never settle on under half the pool.
+ * @param {State} s @param {string[]} addresses @param {Event[]} events @param {number} now
+ */
+function rank(s, addresses, events, now) {
+  s.tryingSince ||= now;
+  const ready = addresses.filter((a) => isCurrent(s, a, now));
+  const settled = ready.length === addresses.length
+    || (now - s.tryingSince >= RETRY && ready.length * 2 >= addresses.length);
+  const incumbents = s.provisional ? [] : s.board;
+  if (!settled && incumbents.length) return;
+
+  s.ranked = rankPool(ready.map((address) => {
+    const month = s.history[address].month;
+    return {
+      address, stats: computeStats(month),
+      risk: computeRisk(s.snapshots[address].positions, month[month.length - 1]?.equity ?? 0),
+    };
+  }));
+  const board = rotate(incumbents, s.ranked);
+  if (incumbents.length) {
+    for (const a of board) if (!incumbents.includes(a)) events.push({ t: now, address: a, text: '新進' });
+    for (const a of incumbents) if (!board.includes(a)) events.push({ t: now, address: a, text: '換出' });
+  }
+  s.board = board;
+  s.provisional = !settled;
+  if (settled) { s.rankedAt = now; s.tryingSince = 0; }
 }

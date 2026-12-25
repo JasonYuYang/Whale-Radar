@@ -14,7 +14,31 @@
 0xeeade075ad49c18774e0aee2443633389226ec4d ETH新戶
 0xf17ee7727b73d356efcca6156f96e0be27de1332 BTC反手
 0x020ca66c30bec2c4fe3861a94e4db4a498a35872 麻吉
-其餘從 repo 的 src/pool.js 貼上。
+0xb695651daa495f59dd2725c6fe98322d8b51a92d
+0xf02d16a272a842f8bac1d9a9e773aba1933454c6
+0x99466e1f59811cce3f71a8fa8bf3430ec367f6b9
+0xbcd420d13362532756c968f663f96ba95e240dd2
+0xdd53c5297309130ab5fe5623dc905752e3342b13
+0x8afacaa08de7189d84db9d87b9c21c2f1ac28113
+0x98e073b579fd483eac8f10d5bd0b32c8c3bbd7e0
+0x757df2c060ec6c7ba898fa6570aa98c1f46294ba
+0xab81fef97356d57cd30f8ceb15285b988682c608
+0x9a12c794fba37287b3e7c1e86149d8b79770ebad
+0x67fcc46ed2a63971697dad2fc7bb0091fe89e51d
+0xdcd62a213d1009992da52d8428b5562adee065b0
+0xe09726ff25f5001f37b15049f54116cb83d7d0fe
+0x5c1b55d30981425dbc58dda9caba0171eb44a11d
+0xe73fcbcf1450395bdae5eaea4201f17bdcdb5929
+0x6ea486a3426563e23023125f18867117878f0ea7
+0x53845d839c8c92822b784f2748c4932385617049
+0x92cbb22a9b9fc01da9914c9b39ed904dd61b859c
+0xacb66d1996501bcc82a0e7819c9e041599f5efbd
+0xbd108d958b14a3548f21f1773f6d447b1a3d0dca
+0xbbdcac586b62ca6434a0682a9fbf01627026dec4
+0xb1ec7febea4f841d525785955b7fe0e812d6e86a
+0xd4f0e0b9d37d0941a49710a875242e68ea453b0e
+0x939f95036d2e7b6d7419ec072bf9d967352204d2
+（沒有名字的用地址前 6 碼）
 
 【資料】POST https://api.hyperliquid.xyz/info（公開、免金鑰），向我要求網站權限
 - {"type":"portfolio","user":地址}：用 "month"，不要用 "perpMonth"，後者漏算現貨帳戶的錢
@@ -24,7 +48,7 @@
 【評分】每天一次，每項換成池內百分位 0–100
 - 資料點間隔不固定：從最後一點往回每 24 小時切一天，
   兩端 13 小時內沒有資料點就丟掉那天；當天起始淨值低於 1 萬美元也丟掉
-- 不足 20 天就標「資料不足」，不排名
+- 不足 20 天標「資料不足」，總倉位低於淨值 10% 標「幾乎空倉」，兩者都不排名
 - Sharpe 35%：每日美元盈虧的 平均 ÷ 樣本標準差 × √365
 - 最大回撤 25%：累計盈虧從高點到低點的最大跌幅 ÷ 淨值中位數，越小越好
 - 風控 25%：總倉位 ÷ 淨值（越低越好）與離強平百分比（越遠越好）各半

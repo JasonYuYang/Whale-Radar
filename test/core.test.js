@@ -79,12 +79,30 @@ test('positions from a real response', () => {
 test('dust positions do not set the liquidation distance', () => {
   assert.equal(core.nearestLiq([pos('BTC', -1000, { liqPct: 25 }), pos('ETH', 1, { liqPct: 2 })]), 25);
   assert.equal(core.nearestLiq([pos('BTC', 1000, { liqPct: null })]), null);
+  assert.equal(core.nearestLiq(Array.from({ length: 21 }, (_, i) => pos(`C${i}`, 1, { liqPct: 1 }))), 1);
+});
+
+test('an account with next to no position is not ranked as safe', () => {
+  assert.equal(core.computeRisk([], 1e6), null);
+  assert.equal(core.computeRisk([pos('BTC', 1000)], 1e6), null);
+  assert.deepEqual(core.computeRisk([pos('BTC', 2e6)], 1e6), { leverage: 2, liqPct: 50 });
+  assert.deepEqual(core.rankPool([candidate('a', 0.5), { ...candidate('b', 1), risk: null }]).map((r) => r.address), ['a']);
+});
+
+test('slow buying adds up to a report', () => {
+  let base = { BTC: 100 };
+  const texts = [104, 108, 112, 116].flatMap((size) => {
+    const r = core.describeTrades(base, [pos('BTC', size)]);
+    base = /** @type {typeof base} */ (r.base);
+    return r.texts;
+  });
+  assert.deepEqual(texts, ['加倉 BTC', '加倉 BTC']);
 });
 
 test('trade descriptions', () => {
   const before = [pos('A', 100), pos('B', 100), pos('C', 100), pos('D', 100), pos('E', 100)];
   const after = [pos('A', 110), pos('B', 90), pos('C', -100), pos('D', 104), pos('F', 1)];
-  assert.deepEqual(core.describeTrades(before, after).sort(), ['加倉 A', '減倉 B', '反手 C', '清倉 E', '開倉 F'].sort());
+  assert.deepEqual(core.describeTrades(core.sizesOf(before), after).texts.sort(), ['加倉 A', '減倉 B', '反手 C', '清倉 E', '開倉 F'].sort());
 });
 
 test('transfers: in, out, and self moves', () => {
@@ -102,9 +120,9 @@ test('transfers: in, out, and self moves', () => {
 
 test('hedge: opposite spot or sub-account only', () => {
   const spot = { balances: [{ coin: 'UBTC', total: '30' }, { coin: 'HYPE', total: '50' }] };
-  assert.deepEqual(core.findHedges([pos('BTC', -100), pos('HYPE', 100)], spot, null), ['BTC']);
+  assert.deepEqual(core.findHedges([pos('BTC', -100), pos('HYPE', 100)], core.holdingsElsewhere(spot, null)), ['BTC']);
   const subs = [{ clearinghouseState: { assetPositions: [{ position: { coin: 'HYPE', szi: '-80', positionValue: '80', liquidationPx: null, unrealizedPnl: '0', leverage: { value: 1 } } }] } }];
-  assert.deepEqual(core.findHedges([pos('HYPE', 100)], null, subs), ['HYPE']);
+  assert.deepEqual(core.findHedges([pos('HYPE', 100)], core.holdingsElsewhere({ balances: [] }, subs)), ['HYPE']);
 });
 
 test('malformed responses are rejected', () => {
