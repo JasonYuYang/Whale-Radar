@@ -92,12 +92,14 @@ def add(label, size):
     b = [n for n in dump() if n['text'].lower() in label]
     if not b: raise RuntimeError(f'no button {label}: ' + str([n['text'] for n in dump()]))
     tap(b[0]); time.sleep(4); shot(f'pin-dialog-{size}')
+    pin_texts[size] = [n['text'] for n in dump() if n['text']]
     btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
     shot(f'pin-{size}'); print('NOTE pin buttons', [n['text'] for n in btn])
     sh('logcat -c'); tap(btn[-1]); time.sleep(8); shot(f'after-add-{size}')
     print('NOTE widgets', re.findall(r'(?:id=\d+|provider=ProviderId[^\n]*whale[^\n]*)', sh('dumpsys appwidget'))[:8])
     print('NOTE log', sh("logcat -d | grep -iE 'AppWidget|InstallQueue|whaleradar|AddItem|Launcher.*(Model|Error)' | tail -25")[:3000].replace('\n', ' / '))
 
+pin_texts = {}
 def job_ids(): return re.findall(rf'JOB #u0a\d+/(\d+):[^\n]*{PKG}', sh('dumpsys jobscheduler ' + PKG))
 def run_periodic(): return sh(f'cmd jobscheduler run -f {PKG} 1')
 def press(v): tap(v['_refresh'])
@@ -234,21 +236,62 @@ def periodic_after_kill():
     check('行程被關掉後強制執行背景工作', one(v, 'head_read') != t0, [out, t0, one(v, 'head_read')])
 
 def restricted_long():
-    v = widget(); sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore; am kill {PKG}'); time.sleep(3)
+    v = widget(); t0 = one(v, 'head_read'); sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore; am kill {PKG}'); time.sleep(3)
     press(v); t = time.time(); seen = []
     while time.time() - t < 420:
-        w = widget(); seen.append([round(time.time() - t), one(w, 'status_busy') or one(w, 'status_failed') or one(w, 'head_read')]); time.sleep(20)
+        w = widget(); seen.append([round(time.time() - t), one(w, 'status_busy') or one(w, 'status_failed') or one(w, 'head_read')])
         if not one(w, 'status_busy'): break
-    check('背景受限制：「更新中」多久才消失', seen[-1][0] < 85, seen)
+        time.sleep(2)
+    ok = fresh(w) or (one(w, 'status_failed') and one(w, 'head_read') == t0 and len(w.get('name', [])) == 6)
+    check('背景受限制按 ↻：20 秒內「更新中」消失，結果是新資料或「更新失敗」加舊資料', seen[-1][0] < 20 and ok, [seen, t0, brief(w)]); shot('restricted')
+    time.sleep(75); w = widget()
+    check('背景受限制：再等 75 秒也沒有卡住的「更新中」', not one(w, 'status_busy'), brief(w))
+    for i in range(3):
+        press(widget()); time.sleep(12); w = widget()
+        if one(w, 'status_busy'): break
+    check('背景受限制連按 3 次 ↻，每次 12 秒後都沒有「更新中」', not one(w, 'status_busy'), brief(w))
     sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); texts = [n['text'] for n in dump() if n['text']]
     check('說明頁有受限制提示', any(x in ('前往設定', 'Open settings') or x == 'OPEN SETTINGS' for x in texts), texts[-3:])
     v = widget(); check('打開 App 後「更新中」有清掉', not one(v, 'status_busy'), brief(v))
     sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow')
+    press(widget()); v, s = wait(fresh, 75); check('解除限制後按 ↻ 恢復正常', s is not None, [s, brief(v)])
+
+def zh_tw():
+    cjk = lambda x: bool(re.search(r'[\u4e00-\u9fff]', x))
+    v = widget()
+    texts = {k: v.get(k) for k in ('title', 'head_read', 'head_rank', 'col_position', 'col_liq', 'sub', 'value', 'pill')}
+    ok = one(v, 'title') == '大戶輪動雷達' and '讀到' in one(v, 'head_read') and '排名' in one(v, 'head_rank') \
+        and one(v, 'col_position') == '倉位' and one(v, 'col_liq') == '離強平' and all('分' in x for x in v['sub']) \
+        and all(re.match('做多|做空', x) for x in v['pill'] if x) and not re.search(r'\d[KMB]$', ' '.join(v['value']))
+    check('zh-TW：小工具是中文（標題、讀取時間、欄名、分數、做多做空、金額單位）', ok, [sh('getprop persist.sys.locale'), texts])
+    check('zh-TW：挑選小工具的預覽是中文', any('示例' in x for x in pin_texts.get(6, [])) and not any(x in ('Sample', 'Whale Radar') for x in pin_texts.get(6, [])), pin_texts.get(6))
+    sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); texts = [n['text'] for n in dump() if n['text']]; shot('app-zh')
+    check('zh-TW：說明頁是中文', '加入大尺寸' in texts and '加入中尺寸' in texts and all(cjk(x) for x in texts), texts)
+    for loc in ('zh-HK', 'zh-CN'):
+        sh(f'setprop persist.sys.locale {loc}'); adb('reboot'); time.sleep(15); booted()
+        v = widget()
+        check(f'{loc}：小工具是中文', one(v, 'title') == '大戶輪動雷達' and one(v, 'col_liq') == '離強平', [sh('getprop persist.sys.locale'), one(v, 'title'), one(v, 'head_read'), v.get('pill')]); shot(loc)
+    sh('setprop persist.sys.locale zh-TW'); adb('reboot'); time.sleep(15); booted()
+    press(widget()); v, s = wait(fresh, 90); check('切回 zh-TW 後正常', s is not None and one(v, 'title') == '大戶輪動雷達', [s, brief(v)])
+
+def clock_back():
+    press(widget()); v, s = wait(fresh, 75); t0 = one(v, 'head_read')
+    sh('settings put global auto_time 0'); real = int(sh('date +%s'))
+    sh(f'date @{real - 3 * 3600}; am broadcast -a android.intent.action.TIME_SET'); t = time.time()
+    want = sh('date +%H:%M')
+    def moved(v):
+        m = re.search(r'(\d\d):(\d\d)', one(v, 'head_read')); w = sh('date +%H:%M').split(':')
+        return fresh(v) and m and abs((int(m[1]) * 60 + int(m[2])) - (int(w[0]) * 60 + int(w[1]))) <= 2
+    v, s = wait(moved, 90)
+    check('時鐘往回調 3 小時：不按 ↻，自己重新讀，讀取時間是調整後的時間', s is not None, [t0, '->', one(v, 'head_read'), 'device clock', want, f'{s}s', brief(v)]); shot('clock-back')
+    sh('settings put global auto_time 1'); sh(f'date @{real + int(time.time() - t)}; am broadcast -a android.intent.action.TIME_SET')
+    v, s = wait(moved, 90)
+    check('時鐘調回來：也是不按 ↻ 自己重新讀', s is not None, [one(v, 'head_read'), 'device clock', sh('date +%H:%M'), f'{s}s'])
 
 def setup():
     widget(); shot('home-before')
     adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
-    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.2 後放上桌面', s is not None, [s, brief(v)])
+    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.3 後放上桌面', s is not None and 'versionName=1.3' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
 
 if __name__ == '__main__':
     booted()
@@ -256,7 +299,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
     sh('logcat -G 8M')
-    for f in (setup, refresh_button, offline, periodic_after_kill, restricted_long, dark, medium): step(f)
+    for f in (setup, zh_tw, refresh_button, offline, periodic_after_kill, restricted_long, clock_back, dark, medium): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
