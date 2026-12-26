@@ -71,7 +71,7 @@ final class Render {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
         // 用語跟著實際載入的字串資源走，欄名和內文才不會一中一英
-        Words words = "zh".equals(c.getString(R.string.lang)) ? Words.ZH : Words.EN;
+        Words words = Words.of(c.getString(R.string.lang));
         Screen screen = Screen.of(s, now, maxRows, busy, ZoneId.systemDefault(), words);
         List<Screen.Row> rows = screen.rows;
 

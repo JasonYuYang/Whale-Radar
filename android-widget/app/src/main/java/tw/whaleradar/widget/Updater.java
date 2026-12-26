@@ -42,6 +42,41 @@ final class Updater {
         return id;
     }
 
+    /** 哪些事件要重新讀一次（其餘只重畫）：按 ↻、時鐘被改（往回調時原本的排程不會跑）。 */
+    static boolean startsUpdate(String action) {
+        return "tw.whaleradar.widget.REFRESH".equals(action) || "android.intent.action.TIME_SET".equals(action);
+    }
+
+    /**
+     * 不排背景工作，現在就讀，最多等 ms（背景受限制時用：工作和鬧鐘都不會執行）。
+     * 回傳時畫面上一定沒有這一筆「更新中」：讀完了，或是放棄並標成「更新失敗」。
+     *
+     * @return 有沒有在時間內讀完
+     */
+    boolean runWithin(long ms) {
+        Store.Run run = new Store.Run();
+        long busyId = -1;
+        boolean finished = false;
+        try {
+            busyId = store.announce(ms + 2_000);
+            redraw.run();
+            long id = busyId;
+            Thread t = new Thread(() -> run(id, run));
+            t.start();
+            t.join(ms);
+            finished = !t.isAlive();
+        } catch (InterruptedException ignored) {
+        } finally {
+            if (!finished) {
+                // 之後才回來的結果不可以再寫入
+                store.stop(run);
+                if (busyId >= 0) store.abandon(busyId);
+            }
+            redraw.run();
+        }
+        return finished;
+    }
+
     /** 真正去讀。回傳時已經寫入，或已經被停止（被停止的不寫入）。 */
     void run(long busyId, Store.Run run) {
         try {
@@ -78,6 +113,7 @@ final class Updater {
                     try {
                         Api.Timed<JSONObject> t = Api.timed(clock, () -> Api.positions(http, addr));
                         r.posAt = t.at;
+                        r.posStarted = t.started;
                         r.pos = t.value;
                     } catch (Exception ignored) {
                     }
@@ -87,6 +123,7 @@ final class Updater {
                     try {
                         Api.Timed<JSONArray> t = Api.timed(clock, () -> Api.weekPnl(http, addr));
                         r.curveAt = t.at;
+                        r.curveStarted = t.started;
                         r.curve = t.value;
                     } catch (Exception ignored) {
                     }
@@ -103,8 +140,10 @@ final class Updater {
             Store.Res copy = new Store.Res(r.addr);
             copy.pos = r.pos; // 先讀資料再讀時間：資料寫入時，時間一定已經寫好
             copy.posAt = r.posAt;
+            copy.posStarted = r.posStarted;
             copy.curve = r.curve;
             copy.curveAt = r.curveAt;
+            copy.curveStarted = r.curveStarted;
             done.add(copy);
             // 「讀到」的時間是最後一筆倉位的時間，不是整次更新收尾的時間
             if (copy.pos != null) readAt = Math.max(readAt, copy.posAt);

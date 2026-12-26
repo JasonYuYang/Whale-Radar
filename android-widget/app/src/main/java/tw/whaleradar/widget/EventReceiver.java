@@ -10,8 +10,9 @@ public class EventReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         Context c = context.getApplicationContext();
         if (!Jobs.hasWidgets(c)) return;
-        if (Jobs.ACTION_REFRESH.equals(intent.getAction())) {
-            Jobs.updateNow(c);
+        if (Updater.startsUpdate(intent.getAction())) {
+            Jobs.ensurePeriodic(c);
+            Jobs.updateNow(c, this);
             return;
         }
         // 其餘都只是重畫：讓不是今天的時間帶上日期、重新判斷排名是否過期、拿掉逾時的「更新中」
