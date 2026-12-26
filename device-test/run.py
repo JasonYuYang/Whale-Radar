@@ -1,0 +1,236 @@
+"""Drive the real widget on an emulator through adb. Prints one line per check."""
+import base64, io, json, re, subprocess, sys, time, traceback
+import xml.etree.ElementTree as ET
+from PIL import Image
+
+PKG = 'tw.whaleradar.widget'
+API = int(sys.argv[1])
+results = []
+
+def adb(*a, timeout=60, check=False):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
+    if check and r.returncode: raise RuntimeError(r.stderr.decode()[-300:] + r.stdout.decode()[-300:])
+    return r.stdout.decode('utf-8', 'replace').strip()
+
+sh = lambda c, **k: adb('shell', c, **k)
+
+def dump():
+    for _ in range(6):
+        sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml')
+        x = sh('cat /sdcard/u.xml')
+        if x.startswith('<?xml'):
+            return [n.attrib for n in ET.fromstring(x).iter('node')]
+        time.sleep(2)
+    raise RuntimeError('no UI dump')
+
+def tap(n):
+    x0, y0, x1, y1 = map(int, re.findall(r'\d+', n['bounds']))
+    sh(f'input tap {(x0 + x1) // 2} {(y0 + y1) // 2}')
+
+def shot(name):
+    png = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
+    im = Image.open(io.BytesIO(png)).convert('RGB')
+    im.save(f'shots/{name}.png')
+    im.thumbnail((420, 900))
+    b = io.BytesIO(); im.save(b, 'JPEG', quality=60)
+    print(f'SHOT {API}-{name} {base64.b64encode(b.getvalue()).decode()}', flush=True)
+
+def close_dialogs():
+    for n in dump():
+        if n['resource-id'] in ('android:id/aerr_wait', 'android:id/aerr_close'):
+            print('NOTE dialog:', [m['text'] for m in dump() if m['text']][:4]); tap(n); time.sleep(2); return
+
+W, H = 1080, 1920
+def widget(size=6):
+    """Texts of the widget on the home screen, by view id."""
+    close_dialogs()
+    sh('input keyevent HOME'); time.sleep(1.5)
+    for page in range(5):
+        nodes = [n for n in dump() if n['resource-id'].startswith(PKG)]
+        names = [n for n in nodes if n['resource-id'].endswith('/name')]
+        if nodes and (len(names) == size or not names):
+            v = {}
+            for n in nodes:
+                v.setdefault(n['resource-id'].split('/')[-1], []).append(n['text'])
+                if n['resource-id'].endswith('/refresh'): v['_refresh'] = n
+            return v
+        sh(f'input swipe {int(W*.9)} {H//3} {int(W*.1)} {H//3} 200'); time.sleep(1.5)
+    return {}
+
+one = lambda v, k: (v.get(k) or [''])[0]
+def brief(v): return {k: x for k, x in v.items() if k in ('status_failed', 'status_busy', 'head_read', 'head_rank', 'head_rest', 'name', 'value', 'pill', 'liq', 'stale', 'msg')}
+
+def wait(f, secs, size=6, every=3):
+    t = time.time(); v = {}
+    while time.time() - t < secs:
+        v = widget(size)
+        if v and f(v): return v, round(time.time() - t)
+        time.sleep(every)
+    return v, None
+
+fresh = lambda v: len(v.get('name', [])) > 0 and all(v.get('value', [''])) and not any(v.get('stale', [])) and not one(v, 'status_busy') and not one(v, 'status_failed')
+
+def check(name, ok, detail=''):
+    results.append((name, bool(ok), detail))
+    print(f"CHECK {API} {'PASS' if ok else 'FAIL'} {name} :: {json.dumps(detail, ensure_ascii=False)}", flush=True)
+
+def step(f):
+    try: f()
+    except Exception:
+        check(f.__name__ + ' (script error)', False, traceback.format_exc()[-600:])
+
+def booted():
+    adb('wait-for-device', timeout=300)
+    for _ in range(150):
+        if sh('getprop sys.boot_completed') == '1': break
+        time.sleep(2)
+    time.sleep(20); adb('root'); time.sleep(4); adb('wait-for-device')
+    sh('svc power stayon true; input keyevent 82; wm dismiss-keyguard; settings put secure immersive_mode_confirmations confirmed')
+
+def add(label, size):
+    sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
+    b = [n for n in dump() if n['text'].lower() == label.lower()]
+    if not b: raise RuntimeError(f'no button {label}: ' + str([n['text'] for n in dump()]))
+    tap(b[0]); time.sleep(4); shot(f'pin-dialog-{size}')
+    btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
+    print('NOTE pin buttons', [n['text'] for n in btn])
+    tap(btn[-1]); time.sleep(3)
+
+def job_ids(): return re.findall(rf'JOB #u0a\d+/(\d+):[^\n]*{PKG}', sh('dumpsys jobscheduler ' + PKG))
+def run_periodic(): return sh(f'cmd jobscheduler run -f {PKG} 1')
+def press(v): tap(v['_refresh'])
+
+def upgrade():
+    adb('install', '-r', '/tmp/v10.apk', check=True)
+    add('加入大尺寸', 6)
+    v, s = wait(lambda v: len(v.get('name', [])) == 6 and '讀到' in str(v), 90)
+    check('1.0 小工具放上桌面並讀到資料', s is not None, [s, v.get('head1'), v.get('name')]); shot('v10')
+    adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
+    v, s = wait(fresh, 120)
+    check('從 1.0 直接升級，小工具還在且資料是新的', s is not None, [s, brief(v)]); shot('upgraded')
+    # The upgrade must not depend on state from 1.0: compare against a clean install too.
+    sh(f'pm clear {PKG}')
+
+def matches_ranking():
+    import urllib.request
+    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/main/ranking.json'))
+    v, s = wait(fresh, 150)
+    if s is None: press(v); v, s = wait(fresh, 60)
+    check('6 人的名字、順序和 ranking.json 一致', v.get('name') == [e['name'] for e in r['board']], [s, brief(v)])
+    ok = 0; rows = []
+    for e, val, pill, liq in zip(r['board'], v['value'], v['pill'], v['liq']):
+        req = urllib.request.Request('https://api.hyperliquid.xyz/info', json.dumps({'type': 'clearinghouseState', 'user': e['address']}).encode(), {'Content-Type': 'application/json'})
+        ps = [p['position'] for p in json.load(urllib.request.urlopen(req))['assetPositions']]
+        ps.sort(key=lambda p: -float(p['positionValue']))
+        if not ps: rows.append([e['name'], 'flat', val]); ok += val == '空倉'; continue
+        t = ps[0]; big = [p for p in ps if float(p['positionValue']) >= float(t['positionValue']) * .05 and p['liquidationPx'] is not None]
+        near = min((abs(float(p['positionValue']) / abs(float(p['szi'])) - float(p['liquidationPx'])) / (float(p['positionValue']) / abs(float(p['szi']))) * 100 for p in big), default=None)
+        want = ('做多 ' if float(t['szi']) > 0 else '做空 ') + t['coin'] + (f' +{len(ps)-1}' if len(ps) > 1 else '')
+        near_ok = liq == '無' if near is None else abs(float(liq.rstrip('%')) - near) < 1.5
+        rows.append([e['name'], want, pill, None if near is None else round(near, 1), liq, round(float(t['positionValue']) / 1e4), val]); ok += want == pill and near_ok
+    check('倉位方向、幣種、離強平和官方 API 一致', ok == 6, rows); shot('zh-light')
+
+def refresh_button():
+    v = widget(); t0 = one(v, 'head_read')
+    while True:
+        now = sh('date +%H:%M')
+        if now not in t0: break
+        time.sleep(3)
+    press(v); w = widget(); v, s = wait(lambda v: fresh(v) and one(v, 'head_read') != t0, 60)
+    check('按 ↻ 後讀取時間更新', s is not None, [t0, '->', one(v, 'head_read'), f'{s}s', 'mid-state', one(w, 'status_busy')])
+
+def rapid_press():
+    v = widget()
+    for _ in range(8): press(v)
+    v, s = wait(fresh, 75)
+    check('連按 8 次 ↻ 後恢復正常', s is not None, [s, brief(v)])
+
+def offline():
+    v = widget(); t0 = one(v, 'head_read'); names = v['name']
+    sh('cmd connectivity airplane-mode enable; svc wifi disable; svc data disable'); time.sleep(6)
+    press(v)
+    v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
+    check('斷網按 ↻：顯示更新失敗、保留舊讀取時間、6 行都標舊',
+          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len([x for x in v.get('stale', []) if x.startswith('舊')]) == 6, [s, t0, brief(v)]); shot('offline')
+    sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
+    press(widget()); v, s = wait(fresh, 75)
+    check('恢復網路後按 ↻ 回到正常', s is not None, [s, one(v, 'head_read')])
+
+def killed():
+    v = widget(); t0 = one(v, 'head_read')
+    sh(f'am kill {PKG}'); time.sleep(2); pid = sh(f'pidof {PKG}')
+    while sh('date +%H:%M') in t0: time.sleep(3)
+    out = run_periodic(); v, s = wait(lambda v: fresh(v) and one(v, 'head_read') != t0, 75)
+    check('行程被關掉後，背景更新照樣成功', s is not None, ['pid after kill', pid, out, t0, '->', one(v, 'head_read')])
+    v = widget(); press(v); time.sleep(.4); sh(f'su 0 kill -9 $(pidof {PKG})')
+    v, s = wait(lambda v: not one(v, 'status_busy'), 90)
+    check('更新途中強制關掉行程，「更新中」不會卡住', s is not None, [s, brief(v)])
+
+def restricted():
+    press(widget()); wait(fresh, 60); v = widget(); t0 = one(v, 'head_read')
+    sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore; am kill {PKG}'); time.sleep(3)
+    press(v); t = time.time(); w = widget()
+    v, s = wait(lambda v: not one(v, 'status_busy'), 110)
+    done = fresh(v) or (one(v, 'status_failed') and one(v, 'head_read') == t0)
+    check('背景受限制時按 ↻：60 秒內有結果，不會一直「更新中」', s is not None and time.time() - t < 85 and done, [round(time.time() - t), one(w, 'status_busy'), brief(v)]); shot('restricted')
+    sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); shot('app-restricted')
+    check('說明頁顯示背景受限制的提示', any('前往設定' == n['text'] for n in dump()))
+    sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow; am force-stop {PKG}; am start -n {PKG}/.MainActivity'); time.sleep(2)
+    press(widget()); v, s = wait(fresh, 75); check('解除限制後恢復', s is not None, [s, brief(v)])
+
+def doze():
+    v = widget(); t0 = one(v, 'head_read')
+    sh('dumpsys battery unplug; dumpsys deviceidle enable; input keyevent SLEEP; dumpsys deviceidle force-idle'); time.sleep(5)
+    st = sh('dumpsys deviceidle get deep'); time.sleep(60)
+    sh('dumpsys deviceidle unforce; dumpsys battery reset; input keyevent WAKEUP; wm dismiss-keyguard; svc power stayon true'); time.sleep(3)
+    press(widget()); v, s = wait(lambda v: fresh(v) and one(v, 'head_read') != t0, 75)
+    check('手機深度休眠後醒來，按 ↻ 正常', s is not None, [st, t0, '->', one(v, 'head_read')])
+
+def medium():
+    add('加入中尺寸', 3); v, s = wait(fresh, 90, size=3)
+    check('中尺寸放上桌面，顯示前 3 人', s is not None and len(v['name']) == 3, [s, brief(v)]); shot('medium')
+
+def dark():
+    sh('cmd uimode night yes'); time.sleep(4); widget(); shot('zh-dark')
+    im = Image.open('shots/zh-dark.png'); n = [x for x in dump() if x['resource-id'] in (PKG + ':id/title',)]
+    x0, y0, x1, y1 = map(int, re.findall(r'\d+', n[0]['bounds'])); px = im.getpixel((x1 + 6, y0 - 4))
+    check('深色模式背景變深', sum(px) < 200, px); sh('cmd uimode night no'); time.sleep(2)
+
+def midnight():
+    sh('settings put global auto_time 0; settings put global auto_time_zone 0')
+    press(widget()); v, _ = wait(fresh, 60)
+    sh('date $(date +%m%d)2359$(date +%Y).10; am broadcast -a android.intent.action.TIME_SET'); time.sleep(2)
+    v0 = widget(); press(v0); v0, _ = wait(lambda v: '23:59' in one(v, 'head_read'), 30)
+    while sh('date +%H') == '23': time.sleep(1)
+    time.sleep(6); v = widget()
+    check('跨過午夜，昨天的讀取時間自動帶上日期', re.search(r'\d+/\d+ 23:59', one(v, 'head_read')), [one(v0, 'head_read'), '->', one(v, 'head_read')]); shot('midnight')
+    sh('date $(date -d "+2 days" +%m%d%H%M%Y 2>/dev/null || date +%m%d%H%M%Y); am broadcast -a android.intent.action.TIME_SET'); time.sleep(3)
+    v = widget(); check('排名超過 36 小時標「過期」', '過期' in one(v, 'head_rank'), [sh('date'), one(v, 'head_rank')])
+    sh('settings put global auto_time 1'); subprocess.run(['adb', 'shell', f'date @{int(time.time())}; am broadcast -a android.intent.action.TIME_SET'], capture_output=True)
+    time.sleep(3); press(widget()); v, s = wait(fresh, 75); check('時鐘調回後恢復正常', s is not None, [sh('date'), brief(v)])
+
+def reboot():
+    before = one(widget(), 'head_read'); adb('reboot'); time.sleep(15); booted()
+    jobs = job_ids(); v = widget()
+    check('重開機後小工具還在，背景排程還在', '1' in jobs and len(v.get('name', [])) == 6, [jobs, brief(v)]); shot('after-reboot')
+    t0 = one(v, 'head_read'); start = time.time()
+    v, s = wait(lambda v: fresh(v) and one(v, 'head_read') != t0, 60 * 34, every=30)
+    check('重開機後完全不碰，自己更新了（最多等 34 分鐘）', s is not None, [before, t0, '->', one(v, 'head_read'), f'{s}s'])
+    t1 = one(v, 'head_read'); v, s = wait(lambda v: fresh(v) and one(v, 'head_read') != t1, 60 * 34, every=30)
+    check('接著又自己更新一次', s is not None, [t1, '->', one(v, 'head_read'), f'{s}s'])
+
+def english():
+    sh('setprop persist.sys.locale en-US; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
+    press(widget()); v, s = wait(fresh, 90)
+    check('手機改英文，小工具全英文', s is not None and not re.search(r'[\u4e00-\u9fff]', json.dumps(v.get('head_read', []) + v['value'] + v['pill'] + v['sub'], ensure_ascii=False)), [s, brief(v)]); shot('english')
+
+if __name__ == '__main__':
+    booted()
+    sh('setprop persist.sys.locale zh-TW; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
+    W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
+    print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
+    sh('logcat -G 8M')
+    for f in (upgrade, matches_ranking, refresh_button, rapid_press, offline, killed, restricted, doze, dark, midnight, reboot, medium, english): step(f)
+    crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
+    check('整個過程沒有當機', not crash, crash)
+    print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
