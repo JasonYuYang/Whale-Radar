@@ -30,7 +30,7 @@ public class BusyTimeoutTest {
         assertFalse("超過 60 秒不可再顯示更新中", after.busy);
         assertTrue("逾時要顯示更新失敗", after.failed);
         assertEquals("原本的讀取時間要保留", "10:00 讀到", after.read);
-        assertEquals("舊資料要保留", "做多 BTC $20萬", after.rows.get(0).pos);
+        assertEquals("舊資料要保留", "$20萬", after.rows.get(0).value);
     }
 
     @Test

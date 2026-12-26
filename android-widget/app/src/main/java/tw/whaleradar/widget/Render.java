@@ -13,9 +13,6 @@ import android.graphics.Path;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.util.SizeF;
 import android.util.TypedValue;
@@ -73,23 +70,25 @@ final class Render {
     static RemoteViews build(Context c, JSONObject s, boolean busy, int maxRows, long now, float wDp, float hDp) {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
-        Screen screen = Screen.of(s, now, maxRows, busy, ZoneId.systemDefault());
+        // 用語跟著實際載入的字串資源走，欄名和內文才不會一中一英
+        Words words = "zh".equals(c.getString(R.string.lang)) ? Words.ZH : Words.EN;
+        Screen screen = Screen.of(s, now, maxRows, busy, ZoneId.systemDefault(), words);
         List<Screen.Row> rows = screen.rows;
 
-        // 狀態自己一格、不會被截斷：更新失敗、更新中
-        SpannableStringBuilder status = new SpannableStringBuilder();
-        if (screen.failed) colored(status, "更新失敗", Screen.DOWN);
-        if (screen.busy) colored(status, (status.length() > 0 ? " · " : "") + "更新中", Screen.INK);
-        rv.setTextViewText(R.id.status, status);
+        // 狀態各自一格、不會被截斷：更新失敗、更新中
+        String failed = screen.failed ? words.failed() : "", updating = screen.busy ? words.updating() : "";
+        rv.setTextViewText(R.id.status_failed, failed);
+        rv.setViewVisibility(R.id.status_failed, failed.isEmpty() ? View.GONE : View.VISIBLE);
+        rv.setTextViewText(R.id.status_busy, updating);
+        rv.setViewVisibility(R.id.status_busy, updating.isEmpty() ? View.GONE : View.VISIBLE);
 
-        String h1 = screen.read;
-        rv.setTextViewText(R.id.head1, h1);
-
-        // M/D 排名・27/30 個帳戶
-        SpannableStringBuilder h2 = new SpannableStringBuilder();
-        if (!screen.rankDate.isEmpty()) colored(h2, screen.rankDate, screen.rankDateRed ? Screen.DOWN : Screen.SUB);
-        h2.append(screen.rankRest);
-        rv.setTextViewText(R.id.head2, h2);
+        // 10:42 · Dec 26 ranking · 27/30；排名日期過期時那一段是紅的
+        String hRead = screen.read, hRank = screen.rankDate.isEmpty() ? "" : " · " + screen.rankDate;
+        String hRest = screen.rankRest.isEmpty() ? "" : " · " + screen.rankRest;
+        rv.setTextViewText(R.id.head_read, hRead);
+        rv.setTextViewText(R.id.head_rank, hRank);
+        color(c, rv, R.id.head_rank, "setTextColor", screen.rankDateRed ? R.color.down : R.color.sub);
+        rv.setTextViewText(R.id.head_rest, hRest);
 
         rv.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 0,
                 new Intent(c, EventReceiver.class).setAction(Jobs.ACTION_REFRESH),
@@ -97,46 +96,53 @@ final class Render {
 
         rv.removeAllViews(R.id.rows);
         if (rows.isEmpty()) {
+            rv.setViewVisibility(R.id.col_position, View.INVISIBLE);
+            rv.setViewVisibility(R.id.col_liq, View.INVISIBLE);
             RemoteViews msg = new RemoteViews(pkg, R.layout.msg);
             msg.setTextViewText(R.id.msg, screen.message);
             rv.addView(R.id.rows, msg);
+            fitHeader(c, rv, 1f, wDp, failed, updating, hRead + hRank + hRest);
             return rv;
         }
 
         // 高度不夠時縮小字，寬度不夠時先縮曲線，文字不截斷
         DisplayMetrics dm = c.getResources().getDisplayMetrics();
         float font = c.getResources().getConfiguration().fontScale;
-        float floor = Math.min(1f, MIN_SCALE / font); // 最小字級以沒放大的字為準，不隨系統字體放大
         int n = rows.size();
-        // 高度：標題和各行一起縮，直到放得下
+        boolean anyStale = false;
+        for (Screen.Row r : rows) anyStale |= !r.stale.isEmpty();
+        float floor = Math.min(1f, MIN_SCALE / font); // 最小字級以沒放大的字為準，不隨系統字體放大
+        float lineH = words.lineHeight();
+        // 高度：標題、欄名和各行一起縮，直到放得下。
+        // 有舊資料時每行三行字；縮到最小還放不下，就把分數和「舊」併成一行
         float k = 1f, rowDp = 0;
+        boolean merged = false;
         if (hDp > 0) {
-            float inner = hDp - 6 - n, rowText = LINES_SP * LINE_PER_SP * font * n;
-            k = inner / (HEADER_TEXT_DP * font + rowText);
-            if (HEADER_TEXT_DP * font * k < 48) k = (inner - 48) / rowText; // 標題列最矮就是按鈕的 48dp
-            k = Math.max(floor, Math.min(1f, k));
-            rowDp = (hDp - 6 - Math.max(48, HEADER_TEXT_DP * font * k)) / n;
+            float fit = fit(hDp, n, (NAME_SP + SUB_SP + (anyStale ? STALE_SP : 0)) * lineH, lineH, font);
+            if (anyStale && fit < floor) {
+                merged = true;
+                fit = fit(hDp, n, (NAME_SP + SUB_SP) * lineH, lineH, font);
+            }
+            k = Math.max(floor, Math.min(1f, fit));
+            rowDp = (hDp - 6 - Math.max(48, HEADER_SP * lineH * font * k) - LABEL_SP * lineH * font * k) / n;
         }
-        // 標題列寬度：狀態字和排名日期不能被截
-        float head = k;
-        if (wDp > 0) {
-            float room = wDp - 12 - 48;
-            float need = Math.max(width("大戶輪動雷達", 13 * head, true, font)
-                            + (status.length() > 0 ? 6 + width(status.toString(), 12 * head, false, font) : 0),
-                    Math.max(width(h1, 12 * head, false, font), width(h2.toString(), 12 * head, false, font)));
-            if (need > room) head = Math.max(floor, head * room / need);
+        if (merged) {
+            for (Screen.Row r : rows) {
+                if (r.stale.isEmpty()) continue;
+                r.sub = words.scoreAndStale(r.score, r.stale);
+                r.stale = "";
+                r.subStale = true;
+            }
         }
-        rv.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, 13 * head);
-        for (int id : new int[] {R.id.status, R.id.head1, R.id.head2}) {
-            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 12 * head);
-        }
+        fitHeader(c, rv, k, wDp, failed, updating, hRead + hRank + hRest);
         // 各行寬度：先縮曲線，再縮字保住曲線，真的放不下才拿掉曲線
-        float chartW = CHART_W_DP, chartH = rowDp > 0 ? Math.max(12, Math.min(CHART_H_DP, rowDp - 6)) : CHART_H_DP;
+        String colPosition = c.getString(R.string.col_position), colLiq = c.getString(R.string.col_liq);
+        float chartW = CHART_W_DP, chartH = rowDp > 0 ? Math.max(12, Math.min(CHART_H_DP, rowDp - 8)) : CHART_H_DP;
         if (wDp > 0) {
-            float room = wDp - SIDE_DP, text = textWidth(rows, k, font);
+            float room = wDp - SIDE_DP, text = textWidth(rows, colPosition, colLiq, k, font);
             if (room - CHART_MARGIN_DP - text < CHART_MIN_DP) {
                 k = Math.max(floor, k * (room - CHART_MARGIN_DP - CHART_MIN_DP) / text);
-                text = textWidth(rows, k, font);
+                text = textWidth(rows, colPosition, colLiq, k, font);
             }
             chartW = Math.min(CHART_W_DP, room - CHART_MARGIN_DP - text);
             if (chartW < CHART_MIN_DP - 1) {
@@ -144,46 +150,113 @@ final class Render {
                 if (text > room) k = Math.max(floor, k * room / text);
             }
         }
-        float big = 13 * k, small = 11 * k;
+        // 離強平那一欄各行同寬，欄名才對得齊
+        int liqPx = (int) Math.ceil(liqWidth(rows, colLiq, k, font) * dm.density);
+        rv.setInt(R.id.col_liq, "setWidth", liqPx);
+        rv.setTextViewTextSize(R.id.col_position, TypedValue.COMPLEX_UNIT_SP, LABEL_SP * k);
+        rv.setTextViewTextSize(R.id.col_liq, TypedValue.COMPLEX_UNIT_SP, LABEL_SP * k);
         for (Screen.Row r : rows) {
             RemoteViews v = new RemoteViews(pkg, R.layout.row);
             v.setTextViewText(R.id.name, r.name);
-            v.setTextViewText(R.id.score, r.score);
-            v.setTextViewText(R.id.pos, r.pos);
-            v.setTextColor(R.id.pos, r.posColor);
-            v.setTextViewText(R.id.liq, r.liq);
-            v.setTextColor(R.id.liq, r.liqColor);
+            v.setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, NAME_SP * k);
+            v.setTextViewText(R.id.sub, r.sub);
+            v.setTextViewTextSize(R.id.sub, TypedValue.COMPLEX_UNIT_SP, SUB_SP * k);
+            color(c, v, R.id.sub, "setTextColor", r.subStale ? R.color.stale : R.color.sub);
             v.setTextViewText(R.id.stale, r.stale);
+            v.setTextViewTextSize(R.id.stale, TypedValue.COMPLEX_UNIT_SP, STALE_SP * k);
             v.setViewVisibility(R.id.stale, r.stale.isEmpty() ? View.GONE : View.VISIBLE);
-            for (int id : new int[] {R.id.name, R.id.score}) v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, big);
-            for (int id : new int[] {R.id.pos, R.id.liq, R.id.stale}) {
-                v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, small);
-            }
+            v.setTextViewText(R.id.value, r.value);
+            v.setTextViewTextSize(R.id.value, TypedValue.COMPLEX_UNIT_SP, (r.pill.isEmpty() ? MUTED_SP : VALUE_SP) * k);
+            color(c, v, R.id.value, "setTextColor", tone(r.valueTone));
+            v.setTextViewText(R.id.pill, r.pill);
+            v.setTextViewTextSize(R.id.pill, TypedValue.COMPLEX_UNIT_SP, PILL_SP * k);
+            v.setViewVisibility(R.id.pill, r.pill.isEmpty() ? View.GONE : View.VISIBLE);
+            v.setInt(R.id.pill, "setBackgroundResource",
+                    r.pillTone == Screen.Tone.UP ? R.drawable.pill_up : R.drawable.pill_down);
+            v.setTextViewText(R.id.liq, r.liq);
+            v.setTextViewTextSize(R.id.liq, TypedValue.COMPLEX_UNIT_SP, LIQ_SP * k);
+            v.setInt(R.id.liq, "setWidth", liqPx);
+            color(c, v, R.id.liq, "setTextColor", tone(r.liqTone));
             if (chartW == 0) {
                 v.setViewVisibility(R.id.spark, View.GONE);
             } else {
-                // 沒有曲線就留空（透明），欄位寬度照留，各行才對得齊
-                v.setImageViewBitmap(R.id.spark, spark(r.curve, r.curveColor,
+                // 沒有曲線就留空（透明），欄位寬度照留，各行才對得齊。
+                // 線先畫成白的，顏色用濾鏡上：手機切換深淺色時不必重畫圖
+                v.setImageViewBitmap(R.id.spark, spark(r.curve,
                         Math.round(chartW * dm.density), Math.round(chartH * dm.density), dm.density));
+                color(c, v, R.id.spark, "setColorFilter", r.curveTone == Screen.Tone.UP ? R.color.up_line
+                        : r.curveTone == Screen.Tone.DOWN ? R.color.down_line : R.color.old);
             }
             rv.addView(R.id.rows, v);
         }
         return rv;
     }
 
-    private static final float HEADER_TEXT_DP = 58, SIDE_DP = 24, CHART_MARGIN_DP = 14 + 6;
-    private static final float CHART_W_DP = 72, CHART_H_DP = 28, LINES_SP = 24, LINE_PER_SP = 1.45f, MIN_SCALE = 0.7f, CHART_MIN_DP = 36;
+    private static final float HEADER_SP = 17 + 12, SIDE_DP = 28, CHART_MARGIN_DP = 6 + 8, LIQ_GAP_DP = 8, PILL_PAD_DP = 10;
+    private static final float NAME_SP = 15, SUB_SP = 11.5f, STALE_SP = 10.5f, VALUE_SP = 14, MUTED_SP = 12, PILL_SP = 10.5f,
+            LIQ_SP = 12, LABEL_SP = 10;
+    private static final float CHART_W_DP = 64, CHART_H_DP = 22, MIN_SCALE = 0.7f, CHART_MIN_DP = 32;
 
-    /** 左欄加右欄文字需要的寬度（dp），取各行最寬的。 */
-    private static float textWidth(List<Screen.Row> rows, float k, float font) {
-        float big = 13 * k, small = 11 * k, left = 0, right = 0;
-        for (Screen.Row r : rows) {
-            float nameW = width(r.name, big, true, font);
-            if (!r.stale.isEmpty()) nameW += 6 + width(r.stale, small, false, font);
-            left = Math.max(left, Math.max(nameW, width(r.pos, small, false, font)));
-            right = Math.max(right, Math.max(width(r.score, big, true, font), width(r.liq, small, false, font)));
+    /** 要放進 hDp 的高度，字要縮成幾倍。rowText 是一行（沒放大時）的文字高度。 */
+    private static float fit(float hDp, int n, float rowText, float lineH, float font) {
+        float inner = hDp - 6 - n, label = LABEL_SP * lineH * font, rows = rowText * font * n;
+        float k = inner / (HEADER_SP * lineH * font + label + rows);
+        if (HEADER_SP * lineH * font * k < 48) k = (inner - 48) / (label + rows); // 標題列最矮就是按鈕的 48dp
+        return k;
+    }
+
+    /** 標題列寬度：狀態字和排名日期不能被截，放不下就縮字。 */
+    private static void fitHeader(Context c, RemoteViews rv, float k, float wDp, String failed, String updating, String line) {
+        float font = c.getResources().getConfiguration().fontScale, floor = Math.min(1f, MIN_SCALE / font), head = k;
+        if (wDp > 0) {
+            float room = wDp - 14 - 48;
+            float need = Math.max(width(c.getString(R.string.app_name), 17 * head, true, font)
+                            + (failed.isEmpty() ? 0 : 8 + width(failed, 12 * head, true, font))
+                            + (updating.isEmpty() ? 0 : 8 + width(updating, 12 * head, true, font)),
+                    width(line, 12 * head, false, font));
+            if (need > room) head = Math.max(Math.min(floor, head), head * room / need);
         }
-        return left + right;
+        rv.setTextViewTextSize(R.id.title, TypedValue.COMPLEX_UNIT_SP, 17 * head);
+        for (int id : new int[] {R.id.status_failed, R.id.status_busy, R.id.head_read, R.id.head_rank, R.id.head_rest}) {
+            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 12 * head);
+        }
+    }
+
+    private static int tone(Screen.Tone t) {
+        switch (t) {
+            case INK: return R.color.ink;
+            case UP: return R.color.up;
+            case DOWN: return R.color.down;
+            case OLD: return R.color.old;
+            default: return R.color.sub;
+        }
+    }
+
+    /**
+     * 用顏色資源上色，手機切換深色／淺色時才會跟著變。
+     * Android 12 以上交給桌面在顯示時解析；之前的版本只能現在解析，要等下一次重畫才跟上。
+     */
+    private static void color(Context c, RemoteViews v, int id, String method, int colorRes) {
+        if (Build.VERSION.SDK_INT >= 31) v.setColor(id, method, colorRes);
+        else v.setInt(id, method, c.getColor(colorRes));
+    }
+
+    /** 左欄、右欄、離強平欄文字需要的寬度（dp），取各行最寬的。 */
+    private static float textWidth(List<Screen.Row> rows, String colPosition, String colLiq, float k, float font) {
+        float left = 0, right = width(colPosition, LABEL_SP * k, true, font);
+        for (Screen.Row r : rows) {
+            left = Math.max(left, Math.max(width(r.name, NAME_SP * k, true, font),
+                    Math.max(width(r.sub, SUB_SP * k, false, font), width(r.stale, STALE_SP * k, true, font))));
+            right = Math.max(right, Math.max(width(r.value, (r.pill.isEmpty() ? MUTED_SP : VALUE_SP) * k, true, font),
+                    r.pill.isEmpty() ? 0 : width(r.pill, PILL_SP * k, true, font) + PILL_PAD_DP));
+        }
+        return left + right + LIQ_GAP_DP + liqWidth(rows, colLiq, k, font);
+    }
+
+    private static float liqWidth(List<Screen.Row> rows, String colLiq, float k, float font) {
+        float w = width(colLiq, LABEL_SP * k, true, font);
+        for (Screen.Row r : rows) w = Math.max(w, width(r.liq, LIQ_SP * k, true, font));
+        return w;
     }
 
     /** 文字寬度（dp），多留 6% 給字型較寬的手機。 */
@@ -196,7 +269,7 @@ final class Render {
     }
 
     /** 簡單折線；pts 為 null 時回傳同樣大小的空白圖。 */
-    private static Bitmap spark(JSONArray pts, int color, int w, int h, float d) {
+    private static Bitmap spark(JSONArray pts, int w, int h, float d) {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         if (pts == null) return bmp;
         float pad = 2 * d;
@@ -220,16 +293,8 @@ final class Render {
         p.setStrokeWidth(1.5f * d);
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setStrokeCap(Paint.Cap.ROUND);
-        p.setColor(color);
+        p.setColor(0xFFFFFFFF);
         new Canvas(bmp).drawPath(path, p);
         return bmp;
-    }
-
-    // ---- 文字格式 ----
-
-    private static void colored(SpannableStringBuilder b, String text, int color) {
-        int start = b.length();
-        b.append(text);
-        b.setSpan(new ForegroundColorSpan(color), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 }

@@ -38,7 +38,7 @@ public class ReadTimeTest {
 
         Screen s = w.screen();
         assertTrue("全部讀取都超過 60 秒，應該是更新失敗", s.failed);
-        assertEquals("讀不到", s.rows.get(0).pos);
+        assertEquals("讀不到", s.rows.get(0).value);
         assertNull(s.rows.get(0).curve);
         assertEquals("尚未讀到", s.read);
     }
@@ -64,7 +64,7 @@ public class ReadTimeTest {
         };
         w.update();
         assertFalse(w.screen().failed);
-        assertEquals("做多 BTC $20萬", w.screen().rows.get(0).pos);
+        assertEquals("$20萬", w.screen().rows.get(0).value);
     }
 
     @Test
