@@ -5,14 +5,17 @@ import {
   DAY, computeRisk, computeStats, describeTrades, holdingsElsewhere,
   parsePortfolio, parsePositions, parseTransfers, rankPool, rotate, sizesOf,
 } from './core.js';
-import { DEFAULT_POOL } from './pool.js';
+import { FIXED, POOL_URL, parsePool } from './pool.js';
 
 const HOUR = 36e5;
 const FRESH = 3 * HOUR;
 const RETRY = 10 * 60_000;
-export const KEY = 'whale-radar-v1';
+const POOL_EVERY = 12 * HOUR;
+export const KEY = 'whale-radar-v2';
 
 /** @typedef {import('./core.js').Point} Point */
+/** @typedef {import('./pool.js').Account} Account */
+/** @typedef {import('./pool.js').PoolList} PoolList */
 /** @typedef {import('./core.js').Position} Position */
 /** @typedef {import('./core.js').Ranked} Ranked */
 /** @typedef {import('./core.js').Event} Event */
@@ -21,7 +24,11 @@ export const KEY = 'whale-radar-v1';
 /** @typedef {{t:number, elsewhere:Record<string, number>}} Extra */
 /**
  * @typedef {object} State
- * @property {{address:string, name:string}[]} pool
+ * @property {Account[]} pool accounts in use: the downloaded list, minus `removed`, plus `added`
+ * @property {PoolList} list
+ * @property {number} listAt when the list was last downloaded
+ * @property {Account[]} added by the user
+ * @property {string[]} removed by the user
  * @property {Record<string, History>} history
  * @property {Record<string, Snapshot>} snapshots
  * @property {Record<string, Extra>} extras
@@ -36,8 +43,8 @@ export const KEY = 'whale-radar-v1';
  */
 
 /** @returns {State} */
-export function emptyState(pool = DEFAULT_POOL) {
-  return { pool, history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
+export function emptyState(pool = FIXED) {
+  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
 }
 
 /** @returns {State} */
@@ -55,10 +62,35 @@ export function save(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: keep running from memory */ }
 }
 
-/** @param {State} s @param {{address:string, name:string}[]} pool @returns {State} */
-export function withPool(s, pool) {
+/**
+ * Recompute the pool after the list or the user's edits change.
+ * @param {State} s @param {Partial<Pick<State, 'list'|'listAt'|'added'|'removed'>>} change @returns {State}
+ */
+export function withPool(s, change) {
+  const next = { ...s, ...change };
+  const added = new Set(next.added.map((a) => a.address));
+  const pool = [...next.list.accounts.filter((a) => !next.removed.includes(a.address) && !added.has(a.address)), ...next.added];
   const has = new Set(pool.map((p) => p.address));
-  return { ...s, pool, board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0, tryingSince: 0 };
+  const same = has.size === s.pool.length && s.pool.every((p) => has.has(p.address));
+  if (same) return { ...next, pool };
+  /** @template T @param {Record<string, T>} r */
+  const keep = (r) => Object.fromEntries(Object.entries(r).filter(([a]) => has.has(a)));
+  return {
+    ...next, pool, history: keep(s.history), snapshots: keep(s.snapshots), extras: keep(s.extras),
+    board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0, tryingSince: 0,
+  };
+}
+
+/** A failed download keeps the list already on the phone. @param {State} s @param {number} now @returns {Promise<State>} */
+async function syncList(s, now) {
+  if (now - s.listAt < POOL_EVERY) return s;
+  try {
+    const res = await fetch(POOL_URL, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return withPool(s, { list: parsePool(await res.json()), listAt: now });
+  } catch {
+    return s;
+  }
 }
 
 /** Everything needed to describe this account is recent. @param {State} s @param {string} address @param {number} now */
@@ -74,7 +106,7 @@ export function elsewhereOf(s, address, now) {
 
 /** @param {State} prev @param {number} now @returns {Promise<State>} */
 export async function refresh(prev, now = Date.now()) {
-  const s = structuredClone(prev);
+  const s = await syncList(structuredClone(prev), now);
   const addresses = s.pool.map((p) => p.address);
 
   const stale = addresses.filter((a) => now - (s.history[a]?.t ?? 0) >= HOUR);

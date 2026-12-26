@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 import { DAY } from '../src/core.js';
+import { POOL_URL, parsePool } from '../src/pool.js';
 import { elsewhereOf, emptyState, isCurrent, refresh } from '../src/radar.js';
 
 // Each test starts a month later, so the API budget of the previous one has expired.
@@ -21,7 +22,8 @@ beforeEach(() => {
   T0 += 30 * DAY;
   mock.timers.enable({ apis: ['Date'], now: T0 });
   Object.assign(world, { fail: () => false, size: {}, order: (/** @type {number} */ id) => id, spot: {} });
-  mock.method(globalThis, 'fetch', async (/** @type {string} */ _url, /** @type {{body:string}} */ req) => {
+  mock.method(globalThis, 'fetch', async (/** @type {string} */ url, /** @type {{body:string}} */ req) => {
+    if (url === POOL_URL) return new Response('', { status: 404 });
     const { type, user } = JSON.parse(req.body);
     const id = n(user);
     if (world.fail(type, id)) return new Response('', { status: 500 });
@@ -105,4 +107,12 @@ test('a change found after days away is not listed as a recent action', async ()
   world.size[1] = 1000;
   s = await later(s, 1);
   assert.deepEqual(actions(s, 1), ['反手 BTC']);
+});
+
+test('a broken account list is rejected', () => {
+  const good = { updatedAt: '2027-01-04', accounts: pool };
+  assert.equal(parsePool(good).accounts.length, 30);
+  assert.throws(() => parsePool({ ...good, accounts: [] }));
+  assert.throws(() => parsePool({ ...good, accounts: [{ address: '0x1', name: 'x' }] }));
+  assert.throws(() => parsePool('<html>'));
 });

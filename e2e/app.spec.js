@@ -1,17 +1,23 @@
 import { expect, test } from '@playwright/test';
-import { DEFAULT_POOL } from '../src/pool.js';
+import { readFileSync } from 'node:fs';
+import { POOL_URL } from '../src/pool.js';
+
+const LIST = JSON.parse(readFileSync(new URL('../pool.json', import.meta.url), 'utf8'));
+/** @type {{address:string, name:string}[]} */
+const POOL = LIST.accounts;
 
 const DAY = 864e5;
 
 /** Fake exchange. Lower index means steadier gains, so the pool order is the expected ranking. @param {import('@playwright/test').Page} page */
 async function fake(page) {
-  const world = { down: false, requests: 0, failing: '', size: /** @type {Record<string, number>} */ ({}) };
+  const world = { down: false, requests: 0, failing: '', list: LIST, size: /** @type {Record<string, number>} */ ({}) };
+  await page.route(POOL_URL, (route) => (world.down ? route.abort() : route.fulfill({ json: world.list })));
   await page.route('https://api.hyperliquid.xyz/info', async (route) => {
     if (world.down) return route.abort();
     world.requests++;
     const { type, user } = route.request().postDataJSON();
     if (type === world.failing) return route.fulfill({ status: 500 });
-    const i = Math.max(0, DEFAULT_POOL.findIndex((p) => p.address === user));
+    const i = Math.max(0, POOL.findIndex((p) => p.address === user));
     const now = Date.now();
     const series = Array.from({ length: 31 }, (_, d) => [now - (30 - d) * DAY, String(d * 5000 + (d % 2) * 900 * (i + 1))]);
     const period = { pnlHistory: series, accountValueHistory: series.map(([t]) => [t, '1000000']) };
@@ -57,7 +63,7 @@ test('a flipped position is reported, and an outage keeps old data', async ({ pa
   const world = await fake(page);
   await page.goto('/');
   await expect(page.locator('#board > li')).toHaveCount(6);
-  world.size[DEFAULT_POOL[0].address] = -1000;
+  world.size[POOL[0].address] = -1000;
   await page.getByRole('button', { name: '重新整理' }).click();
   await expect(page.locator('#board > li').first()).toContainText('反手 BTC');
   world.down = true;
@@ -135,4 +141,25 @@ test.describe('installed app', () => {
     await page.reload();
     await expect(page.locator('#notice')).toContainText('請檢查網路');
   });
+});
+
+test('a new weekly list arrives by itself and keeps my own changes', async ({ page }) => {
+  const world = await fake(page);
+  await page.clock.install({ time: new Date('2026-12-26T08:00:00+08:00') });
+  await page.goto('/');
+  await expect(page.locator('#summary')).toContainText('/30');
+  await page.locator('#pool > summary').click();
+  await page.getByRole('button', { name: '移除 麻吉' }).click();
+  await page.getByLabel('地址').fill(`0x${'ab'.repeat(20)}`);
+  await page.getByLabel('名字').fill('我加的');
+  await page.getByRole('button', { name: '加入' }).click();
+  world.list = { updatedAt: '2027-01-04', accounts: [...POOL.slice(0, 29), { address: `0x${'cd'.repeat(20)}`, name: '新大戶' }] };
+  await page.clock.fastForward('13:00:00');
+  await expect(page.locator('#status')).toContainText('讀到');
+  await page.getByRole('button', { name: '重新整理' }).click();
+  await expect(page.locator('#list-date')).toContainText('2027-01-04');
+  await expect(page.locator('#accounts')).toContainText('新大戶');
+  await expect(page.locator('#accounts')).toContainText('我加的');
+  await expect(page.locator('#accounts')).not.toContainText('麻吉');
+  await expect(page.locator('#accounts')).not.toContainText(POOL[29].name);
 });

@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, mock, test } from 'node:test';
+import { DAY } from '../src/core.js';
+import { FIXED } from '../src/pool.js';
+import { POOL_SIZE, buildPool, candidates } from '../scripts/update-pool.js';
+
+/** @param {number} i */
+const addr = (i) => `0x${String(i).padStart(40, '0')}`;
+/** @param {number} i @param {object} [more] */
+const row = (i, more) => ({ ethAddress: addr(i), accountValue: '2000000', windowPerformances: [['week', { vlm: '5000000', pnl: '0' }], ['month', { vlm: '50000000', pnl: String(10_000 - i) }]], ...more });
+const board = { leaderboardRows: Array.from({ length: 200 }, (_, i) => row(1000 + i)) };
+const current = [...FIXED, ...Array.from({ length: 24 }, (_, i) => ({ address: addr(i + 1), name: `n${i + 1}` }))];
+
+let down = false;
+/** @type {Set<string>} */
+let empty;
+/** @type {Set<string>} */
+let young;
+let clock = Date.UTC(2027, 0, 1);
+
+beforeEach(() => {
+  down = false; empty = new Set(); young = new Set();
+  // Virtual time, so waiting for the API budget is instant.
+  mock.method(Date, 'now', () => clock);
+  mock.method(globalThis, 'setTimeout', (/** @type {() => void} */ fn, /** @type {number} */ ms) => { clock += ms; queueMicrotask(fn); return 0; });
+  clock += DAY;
+  mock.method(globalThis, 'fetch', async (/** @type {string} */ _url, /** @type {{body:string}} */ req) => {
+    if (down) return new Response('', { status: 503 });
+    const { type, user } = JSON.parse(req.body);
+    const noise = (Number(BigInt(user) % 997n) + 1) * 100;
+    const days = young.has(user) ? 5 : 31;
+    const pnl = Array.from({ length: days }, (_, d) => [clock - (days - 1 - d) * DAY, String(d * 5000 + (d % 2) * noise)]);
+    if (type === 'portfolio') return Response.json([['month', { pnlHistory: pnl, accountValueHistory: pnl.map(([t]) => [t, '2000000']) }]]);
+    return Response.json({ assetPositions: empty.has(user) ? [] : [{ position: { coin: 'BTC', szi: '1', positionValue: '3000000', liquidationPx: null, unrealizedPnl: '0', leverage: { value: 2 } } }] });
+  });
+});
+afterEach(() => mock.restoreAll());
+
+test('keeps the video accounts and the leaders, and spreads the rest across results', async () => {
+  const pool = await buildPool(current, board);
+  assert.equal(pool.length, POOL_SIZE);
+  assert.equal(new Set(pool.map((a) => a.address)).size, POOL_SIZE);
+  assert.deepEqual(pool.slice(0, 6), FIXED);
+  assert.ok(pool.some((a) => a.address === addr(1) && a.name === 'n1'), 'steadiest account stays, with its name');
+  assert.ok(!pool.some((a) => a.address === addr(24)), 'weakest account is replaced');
+  const fresh = pool.map((a) => Number(a.address.slice(2))).filter((n) => n >= 1000 && n < 1200);
+  assert.ok(Math.min(...fresh) < 1020 && Math.max(...fresh) > 1180);
+});
+
+test('skips accounts without positions or without enough history', async () => {
+  for (let i = 1000; i < 1100; i++) empty.add(addr(i));
+  for (let i = 1100; i < 1150; i++) young.add(addr(i));
+  const pool = await buildPool(current, board);
+  assert.equal(pool.length, POOL_SIZE, String(pool));
+  assert.ok(!pool.some((a) => empty.has(a.address) || young.has(a.address)));
+});
+
+test('an outage or a changed leaderboard stops the update', async () => {
+  assert.throws(() => candidates({ rows: [] }));
+  await assert.rejects(buildPool(current, { leaderboardRows: board.leaderboardRows.slice(0, 20) }));
+  down = true;
+  await assert.rejects(buildPool(current, board));
+});
+
+test('filters small, idle and market-making accounts', () => {
+  const perf = (/** @type {string} */ month, /** @type {string} */ week) => ({ windowPerformances: [['week', { vlm: week, pnl: '0' }], ['month', { vlm: month, pnl: '0' }]] });
+  const rows = [row(1), row(2, { accountValue: '500000' }), row(3, perf('900000000', '5000000')), row(4, perf('50000000', '0'))];
+  assert.deepEqual(candidates({ leaderboardRows: rows }).map((c) => c.address), [addr(1)]);
+});

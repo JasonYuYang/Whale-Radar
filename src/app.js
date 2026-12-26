@@ -141,9 +141,11 @@ function render() {
     ...state.pool.filter((p) => state.updatedAt && !state.ranked.some((r) => r.address === p.address))
       .map((p) => h('li', { className: 'sub' }, h('span', {}, p.name), h('span', {}, whyUnranked(p.address)))));
 
+  $('list-date').textContent = state.list.updatedAt
+    ? `名單每週自動更新，這份是 ${state.list.updatedAt} 的。你的增減會保留。` : '還沒下載到最新名單，先用內建的 6 個。';
   $('accounts').replaceChildren(...state.pool.map((p) => h('li', {},
     h('span', {}, p.name, h('span', { className: 'sub' }, `${p.address.slice(0, 8)}…${p.address.slice(-4)}`)),
-    h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => setPool(state.pool.filter((x) => x !== p)) }, '移除'))));
+    h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => remove(p.address) }, '移除'))));
   if (focused?.startsWith('row-')) document.getElementById(focused)?.focus();
 }
 
@@ -154,7 +156,7 @@ function whyUnranked(address) {
 }
 
 /** @param {typeof state} a @param {typeof state} b */
-const samePool = (a, b) => JSON.stringify(a.pool) === JSON.stringify(b.pool);
+const sameEdits = (a, b) => JSON.stringify([a.added, a.removed]) === JSON.stringify([b.added, b.removed]);
 
 async function update() {
   if (busy || state.pool.length === 0) return;
@@ -165,12 +167,12 @@ async function update() {
   let edited = false;
   try {
     const next = await refresh(started);
-    edited = !samePool(state, started);
-    state = edited ? withPool(next, state.pool) : next;
+    edited = !sameEdits(state, started);
+    state = edited ? withPool(next, { added: state.added, removed: state.removed }) : next;
     error = null;
     save(state);
   } catch (e) {
-    edited = !samePool(state, started);
+    edited = !sameEdits(state, started);
     error = e instanceof Error ? e.message : String(e);
   }
   busy = false;
@@ -178,12 +180,20 @@ async function update() {
   if (edited) update();
 }
 
-/** @param {{address:string, name:string}[]} pool */
-function setPool(pool) {
-  state = withPool(state, pool);
+/** @param {Parameters<typeof withPool>[1]} change */
+function edit(change) {
+  state = withPool(state, change);
   save(state);
   render();
   update();
+}
+
+/** @param {string} address */
+function remove(address) {
+  edit({
+    added: state.added.filter((a) => a.address !== address),
+    removed: state.list.accounts.some((a) => a.address === address) ? [...state.removed, address] : state.removed,
+  });
 }
 
 $('refresh').onclick = update;
@@ -193,7 +203,10 @@ $('add').onsubmit = (e) => {
   const data = new FormData(form);
   const address = String(data.get('address')).trim().toLowerCase();
   if (state.pool.some((p) => p.address === address)) return;
-  setPool([...state.pool, { address, name: String(data.get('name')).trim() || address.slice(0, 6) }]);
+  edit({
+    added: [...state.added, { address, name: String(data.get('name')).trim() || address.slice(0, 6) }],
+    removed: state.removed.filter((a) => a !== address),
+  });
   form.reset();
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
