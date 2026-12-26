@@ -79,8 +79,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // 從設定回來時重新判斷
-        boolean restricted = Build.VERSION.SDK_INT >= 28
-                && getSystemService(ActivityManager.class).isBackgroundRestricted();
+        boolean restricted = Jobs.restricted(this);
+        // 順便重畫：逾時的「更新中」在這裡拿掉
+        if (Jobs.hasWidgets(this)) Render.all(getApplicationContext());
         int visibility = restricted ? View.VISIBLE : View.GONE;
         restrictedText.setVisibility(visibility);
         restrictedButton.setVisibility(visibility);

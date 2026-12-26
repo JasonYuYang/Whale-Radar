@@ -22,6 +22,8 @@ import java.util.Set;
 final class Store {
     /** 「更新中」最多顯示多久。 */
     static final long BUSY_MS = 60_000;
+    /** 同一次更新裡，比最後一筆早超過這麼久讀到的，寫入時就算舊的。 */
+    static final long SPREAD_MS = 60_000;
 
     /** 所有讀寫都鎖這一個，包含「停止」：停止之後保證不會再寫入。 */
     private static final Object LOCK = new Object();
@@ -30,9 +32,9 @@ final class Store {
     static final class Res {
         final String addr;
         volatile JSONObject pos;
-        long posAt;
+        long posAt, posStarted;
         volatile JSONArray curve;
-        long curveAt;
+        long curveAt, curveStarted;
 
         Res(String addr) {
             this.addr = addr;
@@ -124,12 +126,17 @@ final class Store {
 
     /** 登記一筆「更新中」（按下 ↻、或背景工作開始）。回傳它的代號。 */
     long announce() {
+        return announce(BUSY_MS);
+    }
+
+    /** @param busyMs 這一筆「更新中」最多留多久 */
+    long announce(long busyMs) {
         synchronized (LOCK) {
             JSONObject m = meta();
             long id = m.optLong("busyNext") + 1;
             put(m, "busyNext", id);
             put(m, "lastBegin", clock.now());
-            addBusy(m, id);
+            addBusy(m, id, busyMs);
             kv.put("meta", m.toString());
             return id;
         }
@@ -144,18 +151,18 @@ final class Store {
             if (run.stopped) return -1;
             JSONObject m = meta();
             JSONObject busy = m.optJSONObject("busy");
-            if (busy == null || !busy.has(String.valueOf(busyId))) addBusy(m, busyId);
+            if (busy == null || !busy.has(String.valueOf(busyId))) addBusy(m, busyId, BUSY_MS);
             long seq = m.optLong("seq") + 1;
             kv.put("meta", put(m, "seq", seq).toString());
             return seq;
         }
     }
 
-    private void addBusy(JSONObject m, long id) {
+    private void addBusy(JSONObject m, long id, long busyMs) {
         JSONObject busy = m.optJSONObject("busy");
         if (busy == null) busy = new JSONObject();
         // 記下當時最新的嘗試序號：逾時的時候，如果已經有別的更新寫入過，就不算失敗
-        JSONObject entry = put(put(put(new JSONObject(), "until", clock.elapsed() + BUSY_MS), "boot", clock.boot()),
+        JSONObject entry = put(put(put(new JSONObject(), "until", clock.elapsed() + busyMs), "boot", clock.boot()),
                 "try", parse(kv.get("state")).optLong("trySeq"));
         put(m, "busy", put(busy, String.valueOf(id), entry));
     }
@@ -166,6 +173,23 @@ final class Store {
             JSONObject busy = m.optJSONObject("busy");
             if (busy == null || busy.remove(String.valueOf(id)) == null) return;
             kv.put("meta", m.toString());
+        }
+    }
+
+    /**
+     * 放棄這一筆（等不到結果）：拿掉「更新中」；這段期間沒有任何更新寫入，就標成「更新失敗」。
+     * 已存的資料和讀取時間都不動。
+     */
+    void abandon(long id) {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            JSONObject busy = m.optJSONObject("busy");
+            JSONObject e = busy == null ? null : busy.optJSONObject(String.valueOf(id));
+            if (e == null) return;
+            busy.remove(String.valueOf(id));
+            kv.put("meta", m.toString());
+            JSONObject state = parse(kv.get("state"));
+            if (state.optLong("trySeq") == e.optLong("try")) save(put(state, "failed", true));
         }
     }
 
@@ -264,11 +288,17 @@ final class Store {
                 JSONObject addrs = s.optJSONObject("addr");
                 if (addrs == null) addrs = new JSONObject();
                 boolean any = false;
+                // 整次更新也有上限：比這次最後一筆早超過 SPREAD_MS 讀到的（例如中途休眠），照樣存，但標成舊的
+                long lastPos = Long.MIN_VALUE, lastCurve = Long.MIN_VALUE;
+                for (Res r : results) {
+                    if (r.pos != null) lastPos = Math.max(lastPos, r.posStarted);
+                    if (r.curve != null) lastCurve = Math.max(lastCurve, r.curveStarted);
+                }
                 for (Res r : results) {
                     JSONObject a = addrs.optJSONObject(r.addr);
                     if (a == null) a = new JSONObject();
-                    apply(a, "pos", seq, r.pos, r.posAt);
-                    apply(a, "curve", seq, r.curve, r.curveAt);
+                    apply(a, "pos", seq, r.pos, r.posAt, lastPos - r.posStarted <= SPREAD_MS);
+                    apply(a, "curve", seq, r.curve, r.curveAt, lastCurve - r.curveStarted <= SPREAD_MS);
                     addrs.put(r.addr, a);
                     any |= r.pos != null; // 「讀到」以倉位為準；只有曲線成功不算
                 }
@@ -293,12 +323,12 @@ final class Store {
     }
 
     /** val 非 null 才更新資料；「這一項是不是最新」由最晚開始讀的那次更新決定。 */
-    private static void apply(JSONObject a, String k, long seq, Object val, long at) throws JSONException {
+    private static void apply(JSONObject a, String k, long seq, Object val, long at, boolean recent) throws JSONException {
         if (val != null && seq > a.optLong(k + "Seq")) {
             a.put(k, val).put(k + "At", at).put(k + "Seq", seq);
         }
         if (seq > a.optLong(k + "Try")) {
-            a.put(k + "Try", seq).put(k + "Fresh", val != null);
+            a.put(k + "Try", seq).put(k + "Fresh", val != null && recent);
         }
     }
 }

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lang" translatable="false">zh</string>
+    <string name="app_name">大戶輪動雷達</string>
+    <string name="widget_medium">大戶輪動雷達（中・前 3 人）</string>
+    <string name="widget_large">大戶輪動雷達（大・6 人）</string>
+    <string name="refresh">立刻更新</string>
+    <string name="col_position">倉位</string>
+    <string name="col_liq">離強平</string>
+    <string name="sample_tag">示例</string>
+    <string name="sample_head">09:41 讀到 · 示例數字</string>
+    <string name="main_intro">大戶輪動雷達是主畫面小工具。\n\n長按主畫面空白處 → 小工具 → 大戶輪動雷達，選中尺寸（前 3 人）或大尺寸（6 人）。\n\n加入後每 15 分鐘在背景自動更新，不必打開這個 App。</string>
+    <string name="main_add_medium">加入中尺寸</string>
+    <string name="main_add_large">加入大尺寸</string>
+    <string name="main_restricted">這個 App 的背景活動目前被限制，小工具不會自動更新，按 ↻ 也可能沒反應。請到設定把電池用量改成「不受限制」或「最佳化」。</string>
+    <string name="main_settings">前往設定</string>
+    <string name="s1_name">示例甲</string>
+    <string name="s1_sub">#1 · 84 分</string>
+    <string name="s1_value">$420萬</string>
+    <string name="s1_pill">做多 BTC +2</string>
+    <string name="s2_name">示例乙</string>
+    <string name="s2_sub">#2 · 83 分</string>
+    <string name="s2_value">$180萬</string>
+    <string name="s2_pill">做空 ETH</string>
+    <string name="s3_name">示例丙</string>
+    <string name="s3_sub">#3 · 81 分</string>
+    <string name="s3_value">空倉</string>
+    <string name="s3_pill"></string>
+    <string name="s4_name">示例丁</string>
+    <string name="s4_sub">#4 · 69 分</string>
+    <string name="s4_value">$96萬</string>
+    <string name="s4_pill">做多 SOL +1</string>
+    <string name="s5_name">示例戊</string>
+    <string name="s5_sub">#5 · 67 分</string>
+    <string name="s5_value">$260萬</string>
+    <string name="s5_pill">做空 BTC +3</string>
+    <string name="s6_name">示例己</string>
+    <string name="s6_sub">#6 · 65 分</string>
+    <string name="s6_value">$73萬</string>
+    <string name="s6_pill">做多 HYPE</string>
+</resources>

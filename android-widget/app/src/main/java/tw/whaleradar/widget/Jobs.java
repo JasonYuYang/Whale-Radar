@@ -1,10 +1,12 @@
 package tw.whaleradar.widget;
 
+import android.app.ActivityManager;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.appwidget.AppWidgetManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -46,9 +48,33 @@ final class Jobs {
                 .build());
     }
 
-    /** 立刻做一次更新（按鈕、剛加入小工具）。這裡只顯示「更新中」並排工作；序號等真正開始讀才領。 */
-    static void updateNow(Context context) {
+    /** 背景受限制時直接讀的上限。廣播接收器最多只能跑 10 秒左右。 */
+    private static final long DIRECT_MS = 8_000;
+
+    static boolean restricted(Context c) {
+        return Build.VERSION.SDK_INT >= 28 && c.getSystemService(ActivityManager.class).isBackgroundRestricted();
+    }
+
+    /**
+     * 立刻做一次更新（按鈕、剛加入小工具、改時間）。這裡只顯示「更新中」並排工作；序號等真正開始讀才領。
+     *
+     * @param receiver 正在處理廣播的接收器（要在它的 onReceive 裡呼叫）；不是從廣播來的傳 null
+     */
+    static void updateNow(Context context, BroadcastReceiver receiver) {
         Context c = context.getApplicationContext();
+        if (restricted(c)) {
+            // 背景受限制：工作和鬧鐘都不會執行，行程在廣播結束後還可能被凍結，60 秒逾時也不會觸發。
+            // 所以不排工作，趁廣播還沒結束直接讀；結束之前一定把「更新中」拿掉
+            BroadcastReceiver.PendingResult pending = receiver == null ? null : receiver.goAsync();
+            new Thread(() -> {
+                try {
+                    App.updater(c).runWithin(DIRECT_MS);
+                } finally {
+                    if (pending != null) pending.finish();
+                }
+            }).start();
+            return;
+        }
         long busyId = App.updater(c).announce();
         PersistableBundle extras = new PersistableBundle();
         extras.putLong(EXTRA_BUSY, busyId);
