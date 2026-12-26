@@ -6,17 +6,50 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.util.Locale;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
+
+import java.io.File;
+import java.util.Map;
+import java.util.TreeMap;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 /** 兩個語系：手機是中文用中文，其他用英文；數字和規則兩邊相同，只有用語和單位不同。 */
 public class LanguageTest {
+    /** 正式程式的選法：系統挑了哪一份字串檔（裡面的 lang），用語就跟哪一份。 */
     @Test
-    public void chinesePhonesGetChineseEverythingElseGetsEnglish() {
-        assertSame(Words.ZH, Words.of(Locale.TRADITIONAL_CHINESE));
-        assertSame(Words.ZH, Words.of(Locale.SIMPLIFIED_CHINESE));
-        assertSame(Words.EN, Words.of(Locale.US));
-        assertSame(Words.EN, Words.of(Locale.JAPAN));
+    public void wordingFollowsTheStringFileTheSystemPicked() throws Exception {
+        assertSame(Words.EN, Words.of(strings("values").get("lang")));
+        assertSame(Words.ZH, Words.of(strings("values-zh").get("lang")));
+        assertSame(Words.ZH, Words.of(strings("values-b+zh+Hant").get("lang")));
         assertSame(Words.EN, Words.of(null));
+        assertSame(Words.EN, Words.of(""));
+    }
+
+    /**
+     * Android 7 以上，繁體中文（zh-TW、zh-HK）不會用 values-zh，要有自己的 values-b+zh+Hant，
+     * 否則整個畫面退回英文。兩份中文內容相同，而且每個字串都有。
+     */
+    @Test
+    public void traditionalChineseHasItsOwnStringFile() throws Exception {
+        Map<String, String> en = strings("values"), zh = strings("values-zh"), hant = strings("values-b+zh+Hant");
+        assertEquals(zh, hant);
+        assertEquals(en.keySet(), hant.keySet());
+        assertEquals("大戶輪動雷達", hant.get("app_name"));
+        assertEquals("Whale Radar", en.get("app_name"));
+    }
+
+    private static Map<String, String> strings(String dir) throws Exception {
+        File f = new File("src/main/res/" + dir + "/strings.xml");
+        assertTrue(f.getAbsolutePath(), f.isFile());
+        NodeList list = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f).getElementsByTagName("string");
+        Map<String, String> out = new TreeMap<>();
+        for (int i = 0; i < list.getLength(); i++) {
+            Element e = (Element) list.item(i);
+            out.put(e.getAttribute("name"), e.getTextContent());
+        }
+        return out;
     }
 
     @Test

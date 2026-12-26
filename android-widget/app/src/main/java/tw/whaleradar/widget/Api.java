@@ -34,10 +34,13 @@ final class Api {
     static final class Timed<T> {
         final T value;
         final long at;
+        /** 送出時的 elapsed：同一次更新裡各筆相隔多久用這個算，不受改時間影響。 */
+        final long started;
 
-        Timed(T value, long at) {
+        Timed(T value, long at, long started) {
             this.value = value;
             this.at = at;
+            this.started = started;
         }
     }
 
@@ -52,7 +55,7 @@ final class Api {
         long at = clock.now(), start = clock.elapsed();
         T value = call.run();
         if (clock.elapsed() - start > REQUEST_MAX_MS) throw new IOException("request took too long");
-        return new Timed<>(value, at);
+        return new Timed<>(value, at, start);
     }
 
     static final Http NET = Api::http;

@@ -11,9 +11,12 @@ import java.util.Locale;
 abstract class Words {
     static final Words ZH = new Zh(), EN = new En();
 
-    /** 手機語言是中文就用中文，其他一律英文。 */
-    static Words of(Locale locale) {
-        return locale != null && "zh".equals(locale.getLanguage()) ? ZH : EN;
+    /**
+     * @param lang 字串資源裡的 lang：系統挑了哪一份字串檔，用語就跟哪一份
+     *             （values-zh、values-b+zh+Hant 是 "zh"，預設的 values 是 "en"）
+     */
+    static Words of(String lang) {
+        return "zh".equals(lang) ? ZH : EN;
     }
 
     abstract String updating();
