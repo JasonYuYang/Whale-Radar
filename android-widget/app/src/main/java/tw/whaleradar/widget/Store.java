@@ -1,8 +1,5 @@
 package tw.whaleradar.widget;
 
-import android.content.Context;
-import android.content.SharedPreferences;
-
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -14,10 +11,21 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 存在手機上的資料。每次更新開始時領一個遞增的序號（seq）；
- * 寫入時只有序號較大的才能蓋過較小的，所以較早開始的更新蓋不掉較晚開始的結果。
+ * 存在手機上的資料，不依賴 Android，可以直接在 JVM 上測。
+ *
+ * 「state」是畫面要用的資料。每次更新在真正開始讀取時領一個遞增的序號（seq）；
+ * 寫入時只有序號較大的才能蓋過較小的，所以較早開始讀的蓋不掉較晚開始讀的結果。
+ *
+ * 「meta」是記帳：序號、上次開始更新的時間、還在「更新中」的項目。
+ * 「更新中」存在這裡而不是記憶體，行程被關掉也不會卡住；每一筆最多留 BUSY_MS。
  */
 final class Store {
+    /** 「更新中」最多顯示多久。 */
+    static final long BUSY_MS = 60_000;
+
+    /** 所有讀寫都鎖這一個，包含「停止」：停止之後保證不會再寫入。 */
+    private static final Object LOCK = new Object();
+
     /** 一個地址在一次更新裡的結果；null 表示這次讀不到。 */
     static final class Res {
         final String addr;
@@ -31,85 +39,252 @@ final class Store {
         }
     }
 
-    private Store() {}
-
-    private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences("radar", Context.MODE_PRIVATE);
+    /** 一次更新的停止旗標。 */
+    static final class Run {
+        private boolean stopped;
     }
 
-    static synchronized long nextSeq(Context c) {
-        long seq = prefs(c).getLong("seq", 0) + 1;
-        prefs(c).edit().putLong("seq", seq).putLong("lastBegin", System.currentTimeMillis()).apply();
-        return seq;
+    private final Kv kv;
+
+    Store(Kv kv) {
+        this.kv = kv;
     }
 
-    static long lastBegin(Context c) {
-        return prefs(c).getLong("lastBegin", 0);
+    void stop(Run run) {
+        synchronized (LOCK) {
+            run.stopped = true;
+        }
     }
 
-    static synchronized JSONObject load(Context c) {
+    boolean stopped(Run run) {
+        synchronized (LOCK) {
+            return run.stopped;
+        }
+    }
+
+    JSONObject load() {
+        synchronized (LOCK) {
+            return parse(kv.get("state"));
+        }
+    }
+
+    private static JSONObject parse(String text) {
         try {
-            return new JSONObject(prefs(c).getString("state", "{}"));
+            return text == null ? new JSONObject() : new JSONObject(text);
         } catch (JSONException e) {
             return new JSONObject();
         }
     }
+
+    /** 存不回去（toString() 是 null，例如含 NaN）就不寫，保留舊資料。 */
+    private boolean save(JSONObject state) {
+        String text = state.toString();
+        if (text == null) return false;
+        kv.put("state", text);
+        return true;
+    }
+
+    private JSONObject meta() {
+        String text = kv.get("meta");
+        if (text != null) return parse(text);
+        // 從 1.0 升級：序號接著已存資料裡最大的那個往下編
+        JSONObject s = parse(kv.get("state"));
+        long seq = Math.max(s.optLong("trySeq"), Math.max(s.optLong("rankSeq"), s.optLong("readSeq")));
+        return put(new JSONObject(), "seq", seq);
+    }
+
+    private static JSONObject put(JSONObject o, String key, Object value) {
+        try {
+            o.put(key, value);
+        } catch (JSONException ignored) {
+        }
+        return o;
+    }
+
+    /** 真正開始讀取時才領。 */
+    long nextSeq() {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            long seq = m.optLong("seq") + 1;
+            kv.put("meta", put(m, "seq", seq).toString());
+            return seq;
+        }
+    }
+
+    long lastBegin() {
+        synchronized (LOCK) {
+            return meta().optLong("lastBegin");
+        }
+    }
+
+    // ---- 更新中 ----
+
+    /** 登記一筆「更新中」（按下 ↻、或背景工作開始）。回傳它的代號。 */
+    long announce(long now, long elapsed) {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            long id = m.optLong("busyNext") + 1;
+            put(m, "busyNext", id);
+            put(m, "lastBegin", now);
+            addBusy(m, id, elapsed);
+            kv.put("meta", m.toString());
+            return id;
+        }
+    }
+
+    /** 開始讀取時呼叫：那一筆若已逾時被拿掉，重新登記。 */
+    void keepBusy(long id, long elapsed) {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            JSONObject busy = m.optJSONObject("busy");
+            if (busy != null && busy.has(String.valueOf(id))) return;
+            addBusy(m, id, elapsed);
+            kv.put("meta", m.toString());
+        }
+    }
+
+    private void addBusy(JSONObject m, long id, long elapsed) {
+        JSONObject busy = m.optJSONObject("busy");
+        if (busy == null) busy = new JSONObject();
+        // 記下當時最新的嘗試序號：逾時的時候，如果已經有別的更新寫入過，就不算失敗
+        JSONObject entry = put(put(new JSONObject(), "until", elapsed + BUSY_MS), "try", parse(kv.get("state")).optLong("trySeq"));
+        put(m, "busy", put(busy, String.valueOf(id), entry));
+    }
+
+    void done(long id) {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            JSONObject busy = m.optJSONObject("busy");
+            if (busy == null || busy.remove(String.valueOf(id)) == null) return;
+            kv.put("meta", m.toString());
+        }
+    }
+
+    /**
+     * 拿掉逾時的「更新中」。逾時而且這段期間沒有任何更新寫入，就標成「更新失敗」，
+     * 已存的資料和讀取時間都不動。
+     *
+     * @return 有沒有拿掉東西（要不要重畫）
+     */
+    boolean expire(long elapsed) {
+        synchronized (LOCK) {
+            JSONObject m = meta();
+            JSONObject busy = m.optJSONObject("busy");
+            if (busy == null) return false;
+            boolean removed = false, failed = false;
+            JSONObject state = parse(kv.get("state"));
+            for (String id : keys(busy)) {
+                JSONObject e = busy.optJSONObject(id);
+                if (e != null && active(e.optLong("until"), elapsed)) continue;
+                busy.remove(id);
+                removed = true;
+                if (e != null && state.optLong("trySeq") == e.optLong("try")) failed = true;
+            }
+            if (!removed) return false;
+            kv.put("meta", m.toString());
+            if (failed) save(put(state, "failed", true));
+            return true;
+        }
+    }
+
+    /** 還沒到期；重開機後 elapsed 會歸零，所以「還要等超過 BUSY_MS」也算過期。 */
+    private static boolean active(long until, long elapsed) {
+        return elapsed < until && until - elapsed <= BUSY_MS;
+    }
+
+    boolean busy(long elapsed) {
+        return nextDeadline(elapsed) > 0;
+    }
+
+    /** 最早一筆「更新中」到期的時間（elapsed）；沒有就是 0。 */
+    long nextDeadline(long elapsed) {
+        synchronized (LOCK) {
+            JSONObject busy = meta().optJSONObject("busy");
+            long next = 0;
+            if (busy == null) return 0;
+            for (String id : keys(busy)) {
+                JSONObject e = busy.optJSONObject(id);
+                long until = e == null ? 0 : e.optLong("until");
+                if (active(until, elapsed) && (next == 0 || until < next)) next = until;
+            }
+            return next;
+        }
+    }
+
+    private static List<String> keys(JSONObject o) {
+        List<String> out = new ArrayList<>();
+        for (Iterator<String> it = o.keys(); it.hasNext(); ) out.add(it.next());
+        return out;
+    }
+
+    // ---- 資料 ----
 
     static JSONArray board(JSONObject state) {
         JSONObject rank = state.optJSONObject("rank");
         return rank == null ? null : rank.optJSONArray("board");
     }
 
+    /** board 裡有寫 address 的地址，照檔案順序、不重複。 */
     static List<String> addresses(JSONArray board) {
         List<String> out = new ArrayList<>();
         if (board == null) return out;
         for (int i = 0; i < board.length(); i++) {
-            JSONObject e = board.optJSONObject(i);
-            String a = e == null ? "" : e.optString("address", "");
+            String a = address(board.optJSONObject(i));
             if (!a.isEmpty() && !out.contains(a)) out.add(a);
         }
         return out;
     }
 
+    /** 沒有 address（缺欄位、null、空字串）回傳空字串。 */
+    static String address(JSONObject entry) {
+        return entry == null || entry.isNull("address") ? "" : entry.optString("address", "");
+    }
+
     /**
      * @param ranking 這次下載到的排名檔，讀不到就傳 null（沿用已存的）
      * @param readAt  這次最後一筆倉位讀到的時間
+     * @return 有沒有寫入；被停止的更新、或存不回去的資料都不寫
      */
-    static synchronized void commit(Context c, long seq, JSONObject ranking, List<Res> results, long readAt) {
-        try {
-            JSONObject s = load(c);
-            if (ranking != null && seq > s.optLong("rankSeq")) {
-                s.put("rank", ranking).put("rankSeq", seq);
-            }
-            JSONObject addrs = s.optJSONObject("addr");
-            if (addrs == null) addrs = new JSONObject();
-            boolean any = false;
-            for (Res r : results) {
-                JSONObject a = addrs.optJSONObject(r.addr);
-                if (a == null) a = new JSONObject();
-                apply(a, "pos", seq, r.pos, r.posAt);
-                apply(a, "curve", seq, r.curve, r.curveAt);
-                addrs.put(r.addr, a);
-                any |= r.pos != null; // 「讀到」以倉位為準；只有曲線成功不算
-            }
-            // 只留目前排名裡的地址
-            Set<String> keep = new HashSet<>(addresses(board(s)));
-            if (!keep.isEmpty()) {
-                for (Iterator<String> it = addrs.keys(); it.hasNext(); ) {
-                    if (!keep.contains(it.next())) it.remove();
+    boolean commit(Run run, long seq, JSONObject ranking, List<Res> results, long readAt) {
+        synchronized (LOCK) {
+            if (run.stopped) return false;
+            try {
+                JSONObject s = parse(kv.get("state"));
+                if (ranking != null && seq > s.optLong("rankSeq")) {
+                    s.put("rank", ranking).put("rankSeq", seq);
                 }
+                JSONObject addrs = s.optJSONObject("addr");
+                if (addrs == null) addrs = new JSONObject();
+                boolean any = false;
+                for (Res r : results) {
+                    JSONObject a = addrs.optJSONObject(r.addr);
+                    if (a == null) a = new JSONObject();
+                    apply(a, "pos", seq, r.pos, r.posAt);
+                    apply(a, "curve", seq, r.curve, r.curveAt);
+                    addrs.put(r.addr, a);
+                    any |= r.pos != null; // 「讀到」以倉位為準；只有曲線成功不算
+                }
+                // 只留目前排名裡的地址
+                Set<String> keep = new HashSet<>(addresses(board(s)));
+                if (!keep.isEmpty()) {
+                    for (String a : keys(addrs)) {
+                        if (!keep.contains(a)) addrs.remove(a);
+                    }
+                }
+                s.put("addr", addrs);
+                if (any && seq > s.optLong("readSeq")) s.put("readAt", readAt).put("readSeq", seq);
+                // 排名讀到而且名單真的是空的，才是「沒東西可讀」；有項目但都缺 address 算失敗
+                boolean nothingToRead = ranking != null && ranking.optJSONArray("board") != null
+                        && ranking.optJSONArray("board").length() == 0;
+                if (seq > s.optLong("trySeq")) s.put("trySeq", seq).put("failed", !any && !nothingToRead);
+                return save(s);
+            } catch (JSONException e) {
+                return false;
             }
-            s.put("addr", addrs);
-            if (any && seq > s.optLong("readSeq")) s.put("readAt", readAt).put("readSeq", seq);
-            // 排名讀到但名單是空的，沒有地址可讀，不算失敗
-            boolean nothingToRead = ranking != null && results.isEmpty();
-            if (seq > s.optLong("trySeq")) s.put("trySeq", seq).put("failed", !any && !nothingToRead);
-            prefs(c).edit().putString("state", s.toString()).apply();
-        } catch (JSONException ignored) {
         }
     }
 
-    /** val 非 null 才更新資料；「這一項是不是最新」由最晚開始的那次更新決定。 */
+    /** val 非 null 才更新資料；「這一項是不是最新」由最晚開始讀的那次更新決定。 */
     private static void apply(JSONObject a, String k, long seq, Object val, long at) throws JSONException {
         if (val != null && seq > a.optLong(k + "Seq")) {
             a.put(k, val).put(k + "At", at).put(k + "Seq", seq);

@@ -10,19 +10,16 @@ public class UpdateJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         Context c = getApplicationContext();
         PersistableBundle x = params.getExtras();
-        // 按鈕觸發的更新已經在按下時領了序號；行程若中途被回收就重新領
-        long seq = x.getLong("proc", 0) == Updater.PROC && x.getLong("seq", 0) > 0
-                ? x.getLong("seq")
-                : Updater.begin(c);
-        new Thread(() -> {
-            Updater.run(c, seq);
-            jobFinished(params, false);
-        }).start();
+        // 按鈕觸發的在按下時就已經顯示「更新中」；週期性的現在才開始
+        boolean manual = x.containsKey(Jobs.EXTRA_BUSY);
+        long busyId = manual ? x.getLong(Jobs.EXTRA_BUSY) : App.updater(c).announce();
+        App.runner(c).start(params.getJobId(), manual, busyId, () -> jobFinished(params, false));
         return true;
     }
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        return false; // 已經在跑的更新會自己跑完
+        // 停掉那次更新（之後不會寫入）；按鈕觸發的請系統重排
+        return App.runner(getApplicationContext()).stop(params.getJobId());
     }
 }

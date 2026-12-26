@@ -25,92 +25,71 @@ import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 
-/** 把存下來的資料畫到小工具上。畫面上的每個數字都來自 Store，這裡不產生任何數字。 */
+/** 把 Screen 算好的文字畫到小工具上，並依小工具大小排版。 */
 final class Render {
-    static final int INK = 0xFF111111, SUB = 0xFF666666, UP = 0xFF0A7D32, DOWN = 0xFFC62828, OLD = 0xFF9E9E9E;
-    static final long EXPIRE_MS = 36 * 3600 * 1000L;
-
     private Render() {}
 
     /** synchronized：確保最後送到主畫面的一定是最新的狀態。 */
     static synchronized void all(Context c) {
+        Store store = App.store(c);
+        long elapsed = App.CLOCK.elapsed();
+        // 逾時的「更新中」在這裡拿掉並改成「更新失敗」
+        store.expire(elapsed);
+        Jobs.scheduleBusyTimeout(c, store.nextDeadline(elapsed), elapsed);
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int[] medium = m.getAppWidgetIds(new ComponentName(c, MediumWidget.class));
         int[] large = m.getAppWidgetIds(new ComponentName(c, LargeWidget.class));
         if (medium.length == 0 && large.length == 0) return;
-        JSONObject state = Store.load(c);
-        long now = System.currentTimeMillis();
-        for (int id : medium) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, 3, now));
-        for (int id : large) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, 6, now));
+        JSONObject state = store.load();
+        boolean busy = store.busy(elapsed);
+        long now = App.CLOCK.now();
+        for (int id : medium) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 3, now));
+        for (int id : large) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 6, now));
         Jobs.scheduleMidnight(c);
     }
 
     /** 依小工具實際大小排版；Android 12 以上直式、橫式各給一份。 */
-    private static RemoteViews sized(Context c, Bundle o, JSONObject s, int rows, long now) {
+    private static RemoteViews sized(Context c, Bundle o, JSONObject s, boolean busy, int rows, long now) {
         if (Build.VERSION.SDK_INT >= 31) {
             ArrayList<SizeF> sizes = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
                 Map<SizeF, RemoteViews> map = new HashMap<>();
-                for (SizeF z : sizes) map.put(z, build(c, s, rows, now, z.getWidth(), z.getHeight()));
+                for (SizeF z : sizes) map.put(z, build(c, s, busy, rows, now, z.getWidth(), z.getHeight()));
                 return new RemoteViews(map);
             }
         }
         boolean land = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        return build(c, s, rows, now,
+        return build(c, s, busy, rows, now,
                 o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
                 o.getInt(land ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT));
     }
 
-    /** 一行要顯示的文字與顏色。 */
-    private static final class Row {
-        String name, score, pos = "", liq = "", stale = "";
-        int posColor = OLD, liqColor = SUB, curveColor;
-        JSONArray curve;
-    }
-
     /** @param wDp,hDp 小工具大小（dp）；不知道就傳 0，用預設排版 */
-    static RemoteViews build(Context c, JSONObject s, int maxRows, long now, float wDp, float hDp) {
+    static RemoteViews build(Context c, JSONObject s, boolean busy, int maxRows, long now, float wDp, float hDp) {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
-        boolean busy = Updater.busy();
-        JSONObject rank = s.optJSONObject("rank");
-        JSONArray board = Store.board(s);
+        Screen screen = Screen.of(s, now, maxRows, busy, ZoneId.systemDefault());
+        List<Screen.Row> rows = screen.rows;
 
         // 狀態自己一格、不會被截斷：更新失敗、更新中
         SpannableStringBuilder status = new SpannableStringBuilder();
-        if (s.optBoolean("failed")) colored(status, "更新失敗", DOWN);
-        if (busy) colored(status, (status.length() > 0 ? " · " : "") + "更新中", INK);
+        if (screen.failed) colored(status, "更新失敗", Screen.DOWN);
+        if (screen.busy) colored(status, (status.length() > 0 ? " · " : "") + "更新中", Screen.INK);
         rv.setTextViewText(R.id.status, status);
 
-        long readAt = s.optLong("readAt");
-        String h1 = readAt > 0 ? when(readAt, now) + " 讀到" : "尚未讀到";
+        String h1 = screen.read;
         rv.setTextViewText(R.id.head1, h1);
 
         // M/D 排名・27/30 個帳戶
         SpannableStringBuilder h2 = new SpannableStringBuilder();
-        if (rank == null) {
-            h2.append(s.optLong("trySeq") > 0 ? "讀不到排名" : "");
-        } else {
-            long rankedAt = parseInstant(rank.optString("rankedAt"));
-            if (rankedAt > 0) {
-                boolean expired = now - rankedAt > EXPIRE_MS;
-                colored(h2, md(rankedAt) + " 排名" + (expired ? " 過期" : ""), expired ? DOWN : SUB);
-            } else {
-                // 日期看不懂就不能當成新的
-                colored(h2, "排名日期不明", DOWN);
-            }
-            h2.append("・").append(str(rank, "ranked")).append("/").append(str(rank, "total")).append(" 個帳戶");
-        }
+        if (!screen.rankDate.isEmpty()) colored(h2, screen.rankDate, screen.rankDateRed ? Screen.DOWN : Screen.SUB);
+        h2.append(screen.rankRest);
         rv.setTextViewText(R.id.head2, h2);
 
         rv.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 0,
@@ -118,16 +97,9 @@ final class Render {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
         rv.removeAllViews(R.id.rows);
-        List<Row> rows = new ArrayList<>();
-        JSONObject addrs = s.optJSONObject("addr");
-        for (int i = 0; board != null && i < board.length() && rows.size() < maxRows; i++) {
-            JSONObject e = board.optJSONObject(i);
-            if (e != null) rows.add(row(e, addrs == null ? null : addrs.optJSONObject(e.optString("address"))));
-        }
         if (rows.isEmpty()) {
             RemoteViews msg = new RemoteViews(pkg, R.layout.msg);
-            msg.setTextViewText(R.id.msg, busy ? "更新中" : rank != null ? "排名檔裡沒有帳戶"
-                    : s.optLong("trySeq") > 0 ? "讀不到排名" : "尚未讀到資料");
+            msg.setTextViewText(R.id.msg, screen.message);
             rv.addView(R.id.rows, msg);
             return rv;
         }
@@ -174,7 +146,7 @@ final class Render {
             }
         }
         float big = 13 * k, small = 11 * k;
-        for (Row r : rows) {
+        for (Screen.Row r : rows) {
             RemoteViews v = new RemoteViews(pkg, R.layout.row);
             v.setTextViewText(R.id.name, r.name);
             v.setTextViewText(R.id.score, r.score);
@@ -204,9 +176,9 @@ final class Render {
     private static final float CHART_W_DP = 72, CHART_H_DP = 28, LINES_SP = 24, LINE_PER_SP = 1.45f, MIN_SCALE = 0.7f, CHART_MIN_DP = 36;
 
     /** 左欄加右欄文字需要的寬度（dp），取各行最寬的。 */
-    private static float textWidth(List<Row> rows, float k, float font) {
+    private static float textWidth(List<Screen.Row> rows, float k, float font) {
         float big = 13 * k, small = 11 * k, left = 0, right = 0;
-        for (Row r : rows) {
+        for (Screen.Row r : rows) {
             float nameW = width(r.name, big, true, font);
             if (!r.stale.isEmpty()) nameW += 6 + width(r.stale, small, false, font);
             left = Math.max(left, Math.max(nameW, width(r.pos, small, false, font)));
@@ -222,46 +194,6 @@ final class Render {
         p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         p.setTextSize(100);
         return p.measureText(text) / 100 * sp * fontScale * 1.06f;
-    }
-
-    private static Row row(JSONObject e, JSONObject a) {
-        Row r = new Row();
-        // 名次、名字、分數照排名檔顯示
-        r.name = str(e, "rank") + "  " + str(e, "name");
-        r.score = str(e, "score") + " 分";
-
-        JSONObject pos = a == null ? null : a.optJSONObject("pos");
-        if (pos == null) {
-            // 這個地址從來沒成功讀到過倉位
-            if (a != null && a.optLong("posTry") > 0) r.pos = "讀不到";
-        } else {
-            int n = pos.optInt("n");
-            if (n == 0) {
-                r.pos = "空倉";
-            } else {
-                boolean isLong = "L".equals(pos.optString("side"));
-                r.pos = (isLong ? "做多 " : "做空 ") + pos.optString("coin") + " " + money(pos.optDouble("value"))
-                        + (n > 1 ? " +" + (n - 1) : "");
-                r.posColor = isLong ? UP : DOWN;
-            }
-            if (pos.has("liq")) {
-                double pct = pos.optDouble("liq");
-                r.liq = "離強平 " + percent(pct);
-                if (pct < 10) r.liqColor = DOWN;
-            } else {
-                r.liq = "離強平 無";
-            }
-            if (!a.optBoolean("posFresh")) {
-                long at = a.optLong("posAt");
-                r.stale = "舊 " + md(at) + " " + hm(at);
-            }
-        }
-        JSONArray curve = a == null ? null : a.optJSONArray("curve");
-        if (curve != null && curve.length() >= 2) {
-            r.curve = curve;
-            r.curveColor = !a.optBoolean("curveFresh") ? OLD : curve.optDouble(curve.length() - 1) >= 0 ? UP : DOWN;
-        }
-        return r;
     }
 
     /** 簡單折線；pts 為 null 時回傳同樣大小的空白圖。 */
@@ -300,57 +232,5 @@ final class Render {
         int start = b.length();
         b.append(text);
         b.setSpan(new ForegroundColorSpan(color), start, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    }
-
-    private static String str(JSONObject o, String key) {
-        return o.isNull(key) ? "" : String.valueOf(o.opt(key));
-    }
-
-    private static ZonedDateTime local(long ms) {
-        return Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault());
-    }
-
-    static String hm(long ms) {
-        ZonedDateTime t = local(ms);
-        return String.format(Locale.US, "%02d:%02d", t.getHour(), t.getMinute());
-    }
-
-    static String md(long ms) {
-        ZonedDateTime t = local(ms);
-        return t.getMonthValue() + "/" + t.getDayOfMonth();
-    }
-
-    /** 今天只寫 HH:MM；不是今天就加日期。 */
-    static String when(long ms, long now) {
-        LocalDate day = local(ms).toLocalDate();
-        return day.equals(local(now).toLocalDate()) ? hm(ms) : md(ms) + " " + hm(ms);
-    }
-
-    static long parseInstant(String iso) {
-        try {
-            return Instant.parse(iso).toEpochMilli();
-        } catch (Exception e) {
-            try {
-                return java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli();
-            } catch (Exception e2) {
-                return 0;
-            }
-        }
-    }
-
-    /** 先決定進位後的單位，避免出現 $1000K。 */
-    static String money(double v) {
-        if (Double.isNaN(v)) return "";
-        if (v >= 999.95e6) return String.format(Locale.US, "$%.1fB", v / 1e9);
-        if (v >= 999_500) return String.format(Locale.US, "$%.1fM", v / 1e6);
-        if (v >= 999.5) return String.format(Locale.US, "$%.0fK", v / 1e3);
-        return String.format(Locale.US, "$%.0f", v);
-    }
-
-    /** 無條件捨去，所以 9.96% 顯示 9.9%，不會寫成 10.0% 卻標紅。 */
-    static String percent(double v) {
-        return v >= 100
-                ? String.format(Locale.US, "%.0f%%", Math.floor(v))
-                : String.format(Locale.US, "%.1f%%", Math.floor(v * 10) / 10);
     }
 }

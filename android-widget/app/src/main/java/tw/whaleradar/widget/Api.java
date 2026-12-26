@@ -21,6 +21,42 @@ final class Api {
 
     private Api() {}
 
+    /** 送出一個請求並讀完回應。 */
+    interface Http {
+        String send(String url, String jsonBody) throws IOException;
+    }
+
+    interface Call<T> {
+        T run() throws Exception;
+    }
+
+    /** 一次讀取的結果，和「送出請求之前」的時間。 */
+    static final class Timed<T> {
+        final T value;
+        final long at;
+
+        Timed(T value, long at) {
+            this.value = value;
+            this.at = at;
+        }
+    }
+
+    /** 單次請求從送出到讀完的上限；超過就不可信（例如途中手機休眠）。 */
+    static final long REQUEST_MAX_MS = 60_000;
+
+    /**
+     * 資料的時間用送出請求之前的時間：回應裡的內容不可能比這更舊。
+     * 從送出到讀完超過 REQUEST_MAX_MS 就丟掉，當作讀不到。
+     */
+    static <T> Timed<T> timed(Clock clock, Call<T> call) throws Exception {
+        long at = clock.now(), start = clock.elapsed();
+        T value = call.run();
+        if (clock.elapsed() - start > REQUEST_MAX_MS) throw new IOException("request took too long");
+        return new Timed<>(value, at);
+    }
+
+    static final Http NET = Api::http;
+
     static String http(String url, String jsonBody) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
@@ -50,19 +86,21 @@ final class Api {
     }
 
     /** 排名檔原樣回傳；只確認有 board 陣列。 */
-    static JSONObject ranking() throws IOException, JSONException {
-        JSONObject r = new JSONObject(http(RANKING_URL, null));
+    static JSONObject ranking(Http http) throws IOException, JSONException {
+        JSONObject r = new JSONObject(http.send(RANKING_URL, null));
         r.getJSONArray("board");
+        // 含 NaN 之類存不回去的值，就當作排名檔讀不到（沿用已存的）
+        if (r.toString() == null) throw new JSONException("ranking cannot be stored");
         return r;
     }
 
-    private static String info(String type, String user) throws IOException, JSONException {
-        return http(INFO_URL, new JSONObject().put("type", type).put("user", user).toString());
+    private static String info(Http http, String type, String user) throws IOException, JSONException {
+        return http.send(INFO_URL, new JSONObject().put("type", type).put("user", user).toString());
     }
 
     /** 倉位摘要：{n, side:"L"|"S", coin, value, liq?}；n=0 表示空倉，沒有 liq 表示「無」。 */
-    static JSONObject positions(String user) throws IOException, JSONException {
-        return summarize(new JSONObject(info("clearinghouseState", user)));
+    static JSONObject positions(Http http, String user) throws IOException, JSONException {
+        return summarize(new JSONObject(info(http, "clearinghouseState", user)));
     }
 
     static JSONObject summarize(JSONObject state) throws JSONException {
@@ -79,8 +117,9 @@ final class Api {
             if (Double.isNaN(szi) || Double.isNaN(value) || p.isNull("coin")) {
                 throw new JSONException("incomplete position");
             }
+            double liq = liquidationPx(p);
             if (szi == 0) continue;
-            rows[n++] = new double[] {szi, value, num(p, "liquidationPx")};
+            rows[n++] = new double[] {szi, value, liq};
             if (coin == null || value > maxValue) {
                 maxValue = value;
                 topSzi = szi;
@@ -105,8 +144,8 @@ final class Api {
     }
 
     /** 近 7 天累計盈虧，最多 MAX_POINTS 點（保留最後一點）。 */
-    static JSONArray weekPnl(String user) throws IOException, JSONException {
-        return weekCurve(new JSONArray(info("portfolio", user)));
+    static JSONArray weekPnl(Http http, String user) throws IOException, JSONException {
+        return weekCurve(new JSONArray(info(http, "portfolio", user)));
     }
 
     static JSONArray weekCurve(JSONArray periods) throws JSONException {
@@ -124,6 +163,25 @@ final class Api {
             return out;
         }
         throw new JSONException("no week");
+    }
+
+    /**
+     * 只有明確的 JSON null 才是「沒有強平價」（回傳 NaN）。
+     * 缺欄位、或不是有限的數字，表示格式變了：整個帳戶當作讀不到。
+     */
+    private static double liquidationPx(JSONObject p) throws JSONException {
+        if (!p.has("liquidationPx")) throw new JSONException("liquidationPx missing");
+        if (p.isNull("liquidationPx")) return Double.NaN;
+        Object raw = p.get("liquidationPx");
+        if (!(raw instanceof String) && !(raw instanceof Number)) throw new JSONException("liquidationPx not a number");
+        double v;
+        try {
+            v = Double.parseDouble(raw.toString());
+        } catch (NumberFormatException e) {
+            throw new JSONException("liquidationPx not a number");
+        }
+        if (Double.isNaN(v) || Double.isInfinite(v)) throw new JSONException("liquidationPx not a number");
+        return v;
     }
 
     private static double num(JSONObject o, String key) {
