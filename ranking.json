@@ -1,0 +1,44 @@
+{
+  "rankedAt": "2026-12-26T00:23:43.323Z",
+  "listDate": "2026-12-26",
+  "ranked": 27,
+  "total": 30,
+  "board": [
+    {
+      "address": "0xab81fef97356d57cd30f8ceb15285b988682c608",
+      "name": "0xab81",
+      "rank": 1,
+      "score": 84
+    },
+    {
+      "address": "0xdcd62a213d1009992da52d8428b5562adee065b0",
+      "name": "0xdcd6",
+      "rank": 2,
+      "score": 83
+    },
+    {
+      "address": "0x36784a2d9d952e6d4fd6abfa25aea218a5ceb209",
+      "name": "0x3678",
+      "rank": 3,
+      "score": 81
+    },
+    {
+      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
+      "name": "0xaf0f",
+      "rank": 4,
+      "score": 69
+    },
+    {
+      "address": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
+      "name": "0xa522",
+      "rank": 5,
+      "score": 67
+    },
+    {
+      "address": "0x8afacaa08de7189d84db9d87b9c21c2f1ac28113",
+      "name": "0x8afa",
+      "rank": 6,
+      "score": 65
+    }
+  ]
+}
