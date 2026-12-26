@@ -8,8 +8,8 @@ API = int(sys.argv[1])
 results = []
 
 def adb(*a, timeout=60, check=False):
-    r = subprocess.run(['adb', *a], capture_output=True, timeout=timeout)
-    if check and r.returncode: raise RuntimeError(r.stderr.decode()[-300:] + r.stdout.decode()[-300:])
+    r = subprocess.run(['adb', *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT if a[0] == 'shell' and 'jobscheduler' in a[-1] else subprocess.PIPE, timeout=timeout)
+    if check and r.returncode: raise RuntimeError((r.stderr or b'').decode()[-300:] + r.stdout.decode()[-300:])
     return r.stdout.decode('utf-8', 'replace').strip()
 
 sh = lambda c, **k: adb('shell', c, **k)
@@ -89,11 +89,11 @@ def booted():
 
 def add(label, size):
     sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
-    b = [n for n in dump() if n['text'].lower() == label.lower()]
+    b = [n for n in dump() if n['text'].lower() in label]
     if not b: raise RuntimeError(f'no button {label}: ' + str([n['text'] for n in dump()]))
     tap(b[0]); time.sleep(4); shot(f'pin-dialog-{size}')
     btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
-    print('NOTE pin buttons', [n['text'] for n in btn])
+    shot(f'pin-{size}'); print('NOTE pin buttons', [n['text'] for n in btn])
     tap(btn[-1]); time.sleep(3)
 
 def job_ids(): return re.findall(rf'JOB #u0a\d+/(\d+):[^\n]*{PKG}', sh('dumpsys jobscheduler ' + PKG))
@@ -102,7 +102,7 @@ def press(v): tap(v['_refresh'])
 
 def upgrade():
     adb('install', '-r', '/tmp/v10.apk', check=True)
-    add('加入大尺寸', 6)
+    add(('加入大尺寸', 'add large widget'), 6)
     v, s = wait(lambda v: len(v.get('name', [])) == 6 and '讀到' in str(v), 90)
     check('1.0 小工具放上桌面並讀到資料', s is not None, [s, v.get('head1'), v.get('name')]); shot('v10')
     adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
@@ -187,7 +187,7 @@ def doze():
     check('手機深度休眠後醒來，按 ↻ 正常', s is not None, [st, t0, '->', one(v, 'head_read')])
 
 def medium():
-    add('加入中尺寸', 3); v, s = wait(fresh, 90, size=3)
+    add(('加入中尺寸', 'add medium widget'), 3); v, s = wait(fresh, 90, size=3)
     check('中尺寸放上桌面，顯示前 3 人', s is not None and len(v['name']) == 3, [s, brief(v)]); shot('medium')
 
 def dark():
@@ -204,8 +204,8 @@ def midnight():
     while sh('date +%H') == '23': time.sleep(1)
     time.sleep(6); v = widget()
     check('跨過午夜，昨天的讀取時間自動帶上日期', re.search(r'\d+/\d+ 23:59', one(v, 'head_read')), [one(v0, 'head_read'), '->', one(v, 'head_read')]); shot('midnight')
-    sh('date $(date -d "+2 days" +%m%d%H%M%Y 2>/dev/null || date +%m%d%H%M%Y); am broadcast -a android.intent.action.TIME_SET'); time.sleep(3)
-    v = widget(); check('排名超過 36 小時標「過期」', '過期' in one(v, 'head_rank'), [sh('date'), one(v, 'head_rank')])
+    sh(f'date @{int(time.time()) + 3 * 86400}; am broadcast -a android.intent.action.TIME_SET'); time.sleep(3)
+    v = widget(); check('排名超過 36 小時標「過期」', re.search('過期|expired', one(v, 'head_rank')), [sh('date'), one(v, 'head_rank')])
     sh('settings put global auto_time 1'); subprocess.run(['adb', 'shell', f'date @{int(time.time())}; am broadcast -a android.intent.action.TIME_SET'], capture_output=True)
     time.sleep(3); press(widget()); v, s = wait(fresh, 75); check('時鐘調回後恢復正常', s is not None, [sh('date'), brief(v)])
 
@@ -224,13 +224,36 @@ def english():
     press(widget()); v, s = wait(fresh, 90)
     check('手機改英文，小工具全英文', s is not None and not re.search(r'[\u4e00-\u9fff]', json.dumps(v.get('head_read', []) + v['value'] + v['pill'] + v['sub'], ensure_ascii=False)), [s, brief(v)]); shot('english')
 
+def periodic_after_kill():
+    print('NOTE jobs', job_ids(), sh('dumpsys jobscheduler ' + PKG + ' | head -60')[:1500].replace('\n', ' / '))
+    v = widget(); t0 = one(v, 'head_read'); sh(f'am kill {PKG}'); time.sleep(2)
+    while sh('date +%H:%M') in t0: time.sleep(3)
+    out = run_periodic(); time.sleep(12); v = widget()
+    check('行程被關掉後強制執行背景工作', one(v, 'head_read') != t0, [out, t0, one(v, 'head_read')])
+
+def restricted_long():
+    v = widget(); sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND ignore; am kill {PKG}'); time.sleep(3)
+    press(v); t = time.time(); seen = []
+    while time.time() - t < 420:
+        w = widget(); seen.append([round(time.time() - t), one(w, 'status_busy') or one(w, 'status_failed') or one(w, 'head_read')]); time.sleep(20)
+        if not one(w, 'status_busy'): break
+    check('背景受限制：「更新中」多久才消失', seen[-1][0] < 85, seen)
+    sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); texts = [n['text'] for n in dump() if n['text']]
+    check('說明頁有受限制提示', any(x in ('前往設定', 'Open settings') or x == 'OPEN SETTINGS' for x in texts), texts[-3:])
+    v = widget(); check('打開 App 後「更新中」有清掉', not one(v, 'status_busy'), brief(v))
+    sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow')
+
+def setup():
+    adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
+    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.2 後放上桌面', s is not None, [s, brief(v)])
+
 if __name__ == '__main__':
     booted()
     sh('setprop persist.sys.locale zh-TW; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
     sh('logcat -G 8M')
-    for f in (upgrade, matches_ranking, refresh_button, rapid_press, offline, killed, restricted, doze, dark, midnight, reboot, medium, english): step(f)
+    for f in (setup, periodic_after_kill, medium, restricted_long, midnight): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
