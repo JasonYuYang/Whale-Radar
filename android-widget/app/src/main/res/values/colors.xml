@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#111111</color>
+    <color name="sub">#666666</color>
+    <color name="line">#E0E0E0</color>
+    <color name="up">#0A7D32</color>
+    <color name="down">#C62828</color>
+    <color name="old">#9E9E9E</color>
+    <color name="stale">#B26A00</color>
+</resources>
