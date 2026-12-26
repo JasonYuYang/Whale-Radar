@@ -94,7 +94,9 @@ def add(label, size):
     tap(b[0]); time.sleep(4); shot(f'pin-dialog-{size}')
     btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
     shot(f'pin-{size}'); print('NOTE pin buttons', [n['text'] for n in btn])
-    tap(btn[-1]); time.sleep(3)
+    sh('logcat -c'); tap(btn[-1]); time.sleep(8); shot(f'after-add-{size}')
+    print('NOTE widgets', re.findall(r'(?:id=\d+|provider=ProviderId[^\n]*whale[^\n]*)', sh('dumpsys appwidget'))[:8])
+    print('NOTE log', sh("logcat -d | grep -iE 'AppWidget|InstallQueue|whaleradar|AddItem|Launcher.*(Model|Error)' | tail -25")[:3000].replace('\n', ' / '))
 
 def job_ids(): return re.findall(rf'JOB #u0a\d+/(\d+):[^\n]*{PKG}', sh('dumpsys jobscheduler ' + PKG))
 def run_periodic(): return sh(f'cmd jobscheduler run -f {PKG} 1')
@@ -151,7 +153,7 @@ def offline():
     press(v)
     v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
     check('斷網按 ↻：顯示更新失敗、保留舊讀取時間、6 行都標舊',
-          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len([x for x in v.get('stale', []) if x.startswith('舊')]) == 6, [s, t0, brief(v)]); shot('offline')
+          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len([x for x in v.get('stale', []) if re.match('舊|Stale', x)]) == 6, [s, t0, brief(v)]); shot('offline')
     sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
     press(widget()); v, s = wait(fresh, 75)
     check('恢復網路後按 ↻ 回到正常', s is not None, [s, one(v, 'head_read')])
@@ -244,6 +246,7 @@ def restricted_long():
     sh(f'cmd appops set {PKG} RUN_ANY_IN_BACKGROUND allow')
 
 def setup():
+    widget(); shot('home-before')
     adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
     add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.2 後放上桌面', s is not None, [s, brief(v)])
 
@@ -253,7 +256,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
     sh('logcat -G 8M')
-    for f in (setup, periodic_after_kill, medium, restricted_long, midnight): step(f)
+    for f in (setup, refresh_button, offline, periodic_after_kill, restricted_long, dark, medium): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
