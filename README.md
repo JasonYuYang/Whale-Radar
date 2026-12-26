@@ -56,7 +56,7 @@ npm run serve    # http://127.0.0.1:4173
 
 ## 部署
 
-Settings → Pages → Source 選 GitHub Actions。之後推到 `main`，測試通過就會自動上線。免費方案的 Pages 需要公開 repo。
+Settings → Pages → Source 選 GitHub Actions，再到 Actions → ci → Run workflow 跑第一次。之後推到 `main`，測試通過就會自動上線。免費方案的 Pages 需要公開 repo。
 
 ## 審查流程
 

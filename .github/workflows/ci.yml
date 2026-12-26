@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,7 +25,8 @@ jobs:
 
   deploy:
     needs: verify
-    if: github.event_name == 'push'
+    # Skipped until Pages is switched on in the repository settings.
+    if: github.event_name != 'pull_request' && github.event.repository.has_pages
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: '${{ steps.page.outputs.page_url }}' }
