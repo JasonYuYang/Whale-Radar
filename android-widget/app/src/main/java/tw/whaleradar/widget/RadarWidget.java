@@ -11,7 +11,7 @@ abstract class RadarWidget extends AppWidgetProvider {
         Context c = context.getApplicationContext();
         Jobs.ensurePeriodic(c);
         // 剛加入、或背景排程被系統拖延時，順便補一次更新
-        if (System.currentTimeMillis() - Store.lastBegin(c) > 5 * 60 * 1000L) Jobs.updateNow(c);
+        if (Updater.due(App.CLOCK.now(), App.store(c).lastBegin())) Jobs.updateNow(c);
         else Render.all(c);
     }
 

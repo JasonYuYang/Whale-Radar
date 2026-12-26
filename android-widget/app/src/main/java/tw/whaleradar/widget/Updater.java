@@ -1,7 +1,6 @@
 package tw.whaleradar.widget;
 
-import android.content.Context;
-
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -9,47 +8,65 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
-/** 一次更新 = 下載排名 + 對每個地址抓倉位和曲線。 */
+/** 一次更新 = 下載排名 + 對每個地址抓倉位和曲線。不依賴 Android。 */
 final class Updater {
-    /** 辨認「這個行程」；行程被系統回收後，記憶體裡的計數會歸零。 */
-    static final long PROC = System.nanoTime();
-    private static final AtomicInteger RUNNING = new AtomicInteger();
+    private static final long RECENT_MS = 5 * 60 * 1000L;
 
-    private Updater() {}
+    private final Store store;
+    private final Api.Http http;
+    private final Clock clock;
+    private final Runnable redraw;
 
-    static boolean busy() {
-        return RUNNING.get() > 0;
+    Updater(Store store, Api.Http http, Clock clock, Runnable redraw) {
+        this.store = store;
+        this.http = http;
+        this.clock = clock;
+        this.redraw = redraw;
     }
 
-    /** 開始一次更新：領序號、顯示「更新中」。之後一定要呼叫 run()。 */
-    static long begin(Context c) {
-        RUNNING.incrementAndGet();
-        long seq = Store.nextSeq(c);
-        Render.all(c);
-        return seq;
+    void redraw() {
+        redraw.run();
     }
 
-    static void run(Context c, long seq) {
+    /** 小工具被系統要求更新時，要不要順便抓一次。時鐘被往回調（差值為負）也要抓。 */
+    static boolean due(long now, long lastBegin) {
+        long since = now - lastBegin;
+        return since < 0 || since > RECENT_MS;
+    }
+
+    /** 按下 ↻、或背景工作開始：只負責顯示「更新中」，還不領序號。回傳代號給 run()。 */
+    long announce() {
+        long id = store.announce();
+        redraw.run();
+        return id;
+    }
+
+    /** 真正去讀。回傳時已經寫入，或已經被停止（被停止的不寫入）。 */
+    void run(long busyId, Store.Run run) {
         try {
-            fetchAndCommit(c, seq);
+            // 序號在真正開始發請求時才領：誰先開始讀，誰的資料就比較舊。已被停止的不領、也不登記
+            long seq = store.begin(run, busyId);
+            if (seq < 0) return;
+            redraw.run();
+            fetchAndCommit(run, seq);
         } catch (Throwable ignored) {
         } finally {
-            RUNNING.decrementAndGet();
-            Render.all(c);
+            // 被停止的由停止它的人決定「更新中」要不要留著（等重排）
+            if (!store.stopped(run)) store.done(busyId);
+            redraw.run();
         }
     }
 
-    private static void fetchAndCommit(Context c, long seq) throws InterruptedException {
+    private void fetchAndCommit(Store.Run run, long seq) throws InterruptedException {
         JSONObject ranking = null;
         try {
-            ranking = Api.ranking();
+            ranking = Api.timed(clock, () -> Api.ranking(http)).value;
         } catch (Exception ignored) {
         }
         // 排名檔讀不到就用上次存的名單
         List<String> addrs = Store.addresses(
-                ranking != null ? ranking.optJSONArray("board") : Store.board(Store.load(c)));
+                ranking != null ? ranking.optJSONArray("board") : Store.board(store.load()));
         List<Store.Res> results = new ArrayList<>();
         if (!addrs.isEmpty()) {
             ExecutorService pool = Executors.newFixedThreadPool(6);
@@ -57,18 +74,20 @@ final class Updater {
                 Store.Res r = new Store.Res(addr);
                 results.add(r);
                 pool.execute(() -> {
+                    if (store.stopped(run)) return;
                     try {
-                        JSONObject pos = Api.positions(addr);
-                        r.posAt = System.currentTimeMillis();
-                        r.pos = pos;
+                        Api.Timed<JSONObject> t = Api.timed(clock, () -> Api.positions(http, addr));
+                        r.posAt = t.at;
+                        r.pos = t.value;
                     } catch (Exception ignored) {
                     }
                 });
                 pool.execute(() -> {
+                    if (store.stopped(run)) return;
                     try {
-                        org.json.JSONArray curve = Api.weekPnl(addr);
-                        r.curveAt = System.currentTimeMillis();
-                        r.curve = curve;
+                        Api.Timed<JSONArray> t = Api.timed(clock, () -> Api.weekPnl(http, addr));
+                        r.curveAt = t.at;
+                        r.curve = t.value;
                     } catch (Exception ignored) {
                     }
                 });
@@ -76,11 +95,20 @@ final class Updater {
             pool.shutdown();
             if (!pool.awaitTermination(3, TimeUnit.MINUTES)) pool.shutdownNow();
         }
-        // 「讀到」的時間是最後一筆倉位真正讀到的時間，不是整次更新收尾的時間
+        // 超過上限還沒讀完的請求可能在這之後才回來：先照一張相，之後只用這份，
+        // 「讀到」的時間和寫進去的資料才會一致
+        List<Store.Res> done = new ArrayList<>();
         long readAt = 0;
         for (Store.Res r : results) {
-            if (r.pos != null) readAt = Math.max(readAt, r.posAt);
+            Store.Res copy = new Store.Res(r.addr);
+            copy.pos = r.pos; // 先讀資料再讀時間：資料寫入時，時間一定已經寫好
+            copy.posAt = r.posAt;
+            copy.curve = r.curve;
+            copy.curveAt = r.curveAt;
+            done.add(copy);
+            // 「讀到」的時間是最後一筆倉位的時間，不是整次更新收尾的時間
+            if (copy.pos != null) readAt = Math.max(readAt, copy.posAt);
         }
-        Store.commit(c, seq, ranking, results, readAt);
+        store.commit(run, seq, ranking, done, readAt);
     }
 }
