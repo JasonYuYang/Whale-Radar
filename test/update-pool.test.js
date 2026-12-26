@@ -3,6 +3,7 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { DAY } from '../src/core.js';
 import { FIXED } from '../src/pool.js';
 import { POOL_SIZE, buildPool, candidates } from '../scripts/update-pool.js';
+import { buildRanking } from '../scripts/update-ranking.js';
 
 /** @param {number} i */
 const addr = (i) => `0x${String(i).padStart(40, '0')}`;
@@ -13,19 +14,21 @@ const current = [...FIXED, ...Array.from({ length: 24 }, (_, i) => ({ address: a
 
 let down = false;
 /** @type {Set<string>} */
+let broken;
+/** @type {Set<string>} */
 let empty;
 /** @type {Set<string>} */
 let young;
 let clock = Date.UTC(2027, 0, 1);
 
 beforeEach(() => {
-  down = false; empty = new Set(); young = new Set();
+  down = false; broken = new Set(); empty = new Set(); young = new Set();
   // Virtual time, so waiting for the API budget is instant.
   mock.method(Date, 'now', () => clock);
   mock.method(globalThis, 'setTimeout', (/** @type {() => void} */ fn, /** @type {number} */ ms) => { clock += ms; queueMicrotask(fn); return 0; });
   clock += DAY;
   mock.method(globalThis, 'fetch', async (/** @type {string} */ _url, /** @type {{body:string}} */ req) => {
-    if (down) return new Response('', { status: 503 });
+    if (down || broken.has(JSON.parse(req.body).user)) return new Response('', { status: 503 });
     const { type, user } = JSON.parse(req.body);
     const noise = (Number(BigInt(user) % 997n) + 1) * 100;
     const days = young.has(user) ? 5 : 31;
@@ -58,6 +61,10 @@ test('skips accounts without positions or without enough history', async () => {
 test('an outage or a changed leaderboard stops the update', async () => {
   assert.throws(() => candidates({ rows: [] }));
   await assert.rejects(buildPool(current, { leaderboardRows: board.leaderboardRows.slice(0, 20) }));
+  broken = new Set([addr(1)]);
+  await assert.rejects(buildPool(current, board), /current accounts/);
+  broken = new Set(Array.from({ length: 135 }, (_, i) => addr(1065 + i)));
+  await assert.rejects(buildPool(current, board), /candidates did not load/);
   down = true;
   await assert.rejects(buildPool(current, board));
 });
@@ -66,4 +73,19 @@ test('filters small, idle and market-making accounts', () => {
   const perf = (/** @type {string} */ month, /** @type {string} */ week) => ({ windowPerformances: [['week', { vlm: week, pnl: '0' }], ['month', { vlm: month, pnl: '0' }]] });
   const rows = [row(1), row(2, { accountValue: '500000' }), row(3, perf('900000000', '5000000')), row(4, perf('50000000', '0'))];
   assert.deepEqual(candidates({ leaderboardRows: rows }).map((c) => c.address), [addr(1)]);
+});
+
+test('the daily ranking keeps its board and refuses to guess about missing members', async () => {
+  const list = { updatedAt: '2027-01-01', accounts: current };
+  const first = await buildRanking(list, [], clock);
+  assert.deepEqual(first.board.map((e) => e.name), ['n1', 'n2', 'n3', 'n4', 'n5', 'n6']);
+  assert.deepEqual([first.ranked, first.total, first.listDate], [30, 30, '2027-01-01']);
+
+  const kept = await buildRanking(list, [10, 11].map(addr), clock);
+  assert.deepEqual(kept.board.map((e) => e.name), ['n1', 'n2', 'n3', 'n4', 'n5', 'n10']);
+
+  broken = new Set([addr(24)]);
+  assert.equal((await buildRanking(list, [addr(1)], clock)).ranked, 29);
+  broken = new Set([addr(1)]);
+  await assert.rejects(buildRanking(list, [addr(1)], clock));
 });

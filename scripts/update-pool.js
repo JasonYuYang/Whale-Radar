@@ -2,12 +2,13 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { info, settle } from '../src/api.js';
-import { KEEP_RANK, computeRisk, computeStats, parsePortfolio, parsePositions, rankPool } from '../src/core.js';
+import { DAY, KEEP_RANK, computeRisk, computeStats, parsePortfolio, parsePositions, rankPool } from '../src/core.js';
 import { FIXED, parsePool } from '../src/pool.js';
 
 const LEADERBOARD = 'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard';
 export const POOL_SIZE = 30;
 const MIN_HELD = 60;
+const MAX_AGE_DAYS = 7;
 
 /** @typedef {{address:string, equity:number, pnl:number}} Candidate */
 
@@ -23,8 +24,19 @@ export function candidates(raw) {
   });
 }
 
+/** @template T @param {() => Promise<T>} fn @returns {Promise<T>} */
+async function retry(fn) {
+  for (let left = 3; ; left--) {
+    try { return await fn(); } catch (e) { if (left === 1) throw e; }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+}
+
 /** @param {string} user */
-async function inspect(user) {
+export const inspect = (user) => retry(() => inspectOnce(user));
+
+/** @param {string} user */
+async function inspectOnce(user) {
   const month = parsePortfolio(await info({ type: 'portfolio', user }), 'month');
   const positions = parsePositions(await info({ type: 'clearinghouseState', user }));
   return { address: user, stats: computeStats(month), risk: computeRisk(positions, month[month.length - 1]?.equity ?? 0) };
@@ -38,14 +50,17 @@ async function inspect(user) {
 export async function buildPool(current, leaderboard) {
   const inspected = await settle(current.map((a) => a.address), inspect);
   const loaded = inspected.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
-  if (loaded.length < current.length * 0.9) throw new Error(`only ${loaded.length} of ${current.length} current accounts loaded`);
+  // A leader that failed to load would silently lose its place.
+  if (loaded.length < current.length) throw new Error(`only ${loaded.length} of ${current.length} current accounts loaded`);
   const top = rankPool(loaded).filter((r) => r.rank <= KEEP_RANK).map((r) => r.address);
   const names = new Map(current.map((a) => [a.address, a.name]));
   const pool = [...FIXED, ...top.filter((a) => !FIXED.some((f) => f.address === a)).map((address) => ({ address, name: names.get(address) ?? address.slice(0, 6) }))];
 
   const used = new Set(pool.map((a) => a.address));
   const fresh = candidates(leaderboard).filter((c) => !used.has(c.address));
-  const sizes = await settle(fresh, async (c) => parsePositions(await info({ type: 'clearinghouseState', user: c.address })).reduce((s, p) => s + p.value, 0));
+  const sizes = await settle(fresh, async (c) => retry(async () => parsePositions(await info({ type: 'clearinghouseState', user: c.address })).reduce((s, p) => s + p.value, 0)));
+  const failed = sizes.filter((r) => r.status === 'rejected').length;
+  if (failed > fresh.length / 20) throw new Error(`${failed} of ${fresh.length} candidates did not load`);
   const held = fresh.filter((c, i) => {
     const r = sizes[i];
     return r.status === 'fulfilled' && r.value >= c.equity / 2;
@@ -76,7 +91,12 @@ export async function buildPool(current, leaderboard) {
 
 if (import.meta.main) {
   const file = new URL('../pool.json', import.meta.url);
-  const old = parsePool(JSON.parse(await readFile(file, 'utf8'))).accounts;
+  const { updatedAt: last, accounts: old } = parsePool(JSON.parse(await readFile(file, 'utf8')));
+  // Runs daily and acts when a week has passed, so a failed run is retried the next day.
+  if (!process.argv.includes('--force') && Date.now() - Date.parse(last) < MAX_AGE_DAYS * DAY) {
+    console.log(`list from ${last} is still current`);
+    process.exit(0);
+  }
   const res = await fetch(LEADERBOARD, { signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw new Error(`leaderboard HTTP ${res.status}`);
   const accounts = await buildPool(old, await res.json());

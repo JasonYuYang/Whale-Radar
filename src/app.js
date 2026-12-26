@@ -1,4 +1,4 @@
-import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeStats, findHedges, money, nearestLiq } from './core.js';
+import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeRisk, computeStats, findHedges, money, nearestLiq } from './core.js';
 import { KEY, elsewhereOf, isCurrent, load, refresh, save, withPool } from './radar.js';
 
 /** @typedef {import('./core.js').Position} Position */
@@ -120,7 +120,7 @@ function render() {
   const notices = [
     error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
     state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
-    state.rankedAt && Date.now() - state.rankedAt > DAY + 5 * EVERY && `分數是 ${clock(state.rankedAt)} 算的，還沒能更新。`,
+    state.scoredAt && Date.now() - state.scoredAt > DAY + 5 * EVERY && `分數是 ${clock(state.scoredAt)} 算的，還沒能更新。`,
     state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,
   ].filter(Boolean);
   $('notice').hidden = notices.length === 0;
@@ -152,7 +152,9 @@ function render() {
 /** @param {string} address */
 function whyUnranked(address) {
   if (!isCurrent(state, address, Date.now())) return '讀不到';
-  return computeStats(state.history[address].month) ? '幾乎空倉' : `不足 ${MIN_DAYS} 天`;
+  const { month } = state.history[address];
+  if (!computeStats(month)) return `不足 ${MIN_DAYS} 天`;
+  return computeRisk(state.snapshots[address].positions, month[month.length - 1].equity) ? '等待排名' : '幾乎空倉';
 }
 
 /** @param {typeof state} a @param {typeof state} b */
@@ -192,7 +194,7 @@ function edit(change) {
 function remove(address) {
   edit({
     added: state.added.filter((a) => a.address !== address),
-    removed: state.list.accounts.some((a) => a.address === address) ? [...state.removed, address] : state.removed,
+    removed: [...state.removed, address],
   });
 }
 

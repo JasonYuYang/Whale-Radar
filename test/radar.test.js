@@ -16,14 +16,15 @@ const world = {
   size: /** @type {Record<number, number>} */ ({}),
   order: /** @type {(id:number) => number} */ ((id) => id),
   spot: /** @type {Record<number, object[]>} */ ({}),
+  list: /** @type {object|null} */ (null),
 };
 
 beforeEach(() => {
   T0 += 30 * DAY;
   mock.timers.enable({ apis: ['Date'], now: T0 });
-  Object.assign(world, { fail: () => false, size: {}, order: (/** @type {number} */ id) => id, spot: {} });
+  Object.assign(world, { fail: () => false, size: {}, order: (/** @type {number} */ id) => id, spot: {}, list: null });
   mock.method(globalThis, 'fetch', async (/** @type {string} */ url, /** @type {{body:string}} */ req) => {
-    if (url === POOL_URL) return new Response('', { status: 404 });
+    if (url === POOL_URL) return world.list ? Response.json(world.list) : new Response('', { status: 404 });
     const { type, user } = JSON.parse(req.body);
     const id = n(user);
     if (world.fail(type, id)) return new Response('', { status: 500 });
@@ -115,4 +116,24 @@ test('a broken account list is rejected', () => {
   assert.throws(() => parsePool({ ...good, accounts: [] }));
   assert.throws(() => parsePool({ ...good, accounts: [{ address: '0x1', name: 'x' }] }));
   assert.throws(() => parsePool('<html>'));
+});
+
+test('six fallback accounts are not incumbents once the real list arrives', async () => {
+  let s = await refresh(emptyState(pool.slice(4, 10)));
+  assert.deepEqual(board(s), [5, 6, 7, 8, 9, 10]);
+  world.list = { updatedAt: '2027-01-04', accounts: pool };
+  s = await later(s, 1);
+  assert.deepEqual([board(s), s.provisional], [[1, 2, 3, 4, 5, 6], false]);
+});
+
+test('an unfinished attempt yesterday does not shorten the retry today', async () => {
+  let s = await refresh(emptyState(pool));
+  world.fail = (_type, id) => id === 30;
+  s = await later(s, 24 * 60);
+  world.fail = (_type, id) => id <= 6;
+  s = await later(s, 24 * 60);
+  assert.deepEqual(board(s), [1, 2, 3, 4, 5, 6]);
+  world.fail = () => false;
+  s = await later(s, 1);
+  assert.deepEqual([board(s), s.rankedAt === Date.now()], [[1, 2, 3, 4, 5, 6], true]);
 });

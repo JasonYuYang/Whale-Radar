@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { POOL_URL } from '../src/pool.js';
+import { FIXED, POOL_URL } from '../src/pool.js';
 
-const LIST = JSON.parse(readFileSync(new URL('../pool.json', import.meta.url), 'utf8'));
-/** @type {{address:string, name:string}[]} */
-const POOL = LIST.accounts;
+const POOL = [...FIXED, ...Array.from({ length: 24 }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: `測試${i + 1}` }))];
+const LIST = { updatedAt: '2026-12-26', accounts: POOL };
 
 const DAY = 864e5;
 
@@ -153,13 +151,30 @@ test('a new weekly list arrives by itself and keeps my own changes', async ({ pa
   await page.getByLabel('地址').fill(`0x${'ab'.repeat(20)}`);
   await page.getByLabel('名字').fill('我加的');
   await page.getByRole('button', { name: '加入' }).click();
-  world.list = { updatedAt: '2027-01-04', accounts: [...POOL.slice(0, 29), { address: `0x${'cd'.repeat(20)}`, name: '新大戶' }] };
+  await page.getByLabel('地址').fill(`0x${'ef'.repeat(20)}`);
+  await page.getByLabel('名字').fill('後悔加的');
+  await page.getByRole('button', { name: '加入' }).click();
+  await page.getByRole('button', { name: '移除 後悔加的' }).click();
+  world.list = { updatedAt: '2027-01-04', accounts: [...POOL.slice(0, 29), { address: `0x${'ef'.repeat(20)}`, name: '又來了' }, { address: `0x${'cd'.repeat(20)}`, name: '新大戶' }] };
   await page.clock.fastForward('13:00:00');
   await expect(page.locator('#status')).toContainText('讀到');
   await page.getByRole('button', { name: '重新整理' }).click();
   await expect(page.locator('#list-date')).toContainText('2027-01-04');
   await expect(page.locator('#accounts')).toContainText('新大戶');
   await expect(page.locator('#accounts')).toContainText('我加的');
+  await expect(page.locator('#accounts')).not.toContainText('又來了');
   await expect(page.locator('#accounts')).not.toContainText('麻吉');
   await expect(page.locator('#accounts')).not.toContainText(POOL[29].name);
+});
+
+test('old scores stay marked as old when a new list arrives', async ({ page }) => {
+  const world = await fake(page);
+  await page.clock.install({ time: new Date('2026-12-26T08:00:00+08:00') });
+  await page.goto('/');
+  await expect(page.locator('#summary')).toContainText('/30');
+  world.failing = 'portfolio';
+  world.list = { updatedAt: '2027-01-01', accounts: POOL.slice(0, 29) };
+  await page.clock.fastForward(3 * DAY);
+  await expect(page.locator('#list-date')).toContainText('2027-01-01');
+  await expect(page.locator('#notice')).toContainText('分數是 12/26');
 });

@@ -35,6 +35,7 @@ export const KEY = 'whale-radar-v2';
  * @property {string[]} board
  * @property {Ranked[]} ranked
  * @property {number} rankedAt when the daily ranking was settled, 0 forces a new one
+ * @property {number} scoredAt when the scores on screen were computed
  * @property {number} tryingSince when the current ranking attempt began, 0 when settled
  * @property {boolean} provisional the board was built from an incomplete first load
  * @property {Event[]} events
@@ -44,7 +45,7 @@ export const KEY = 'whale-radar-v2';
 
 /** @returns {State} */
 export function emptyState(pool = FIXED) {
-  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
+  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, scoredAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
 }
 
 /** @returns {State} */
@@ -87,7 +88,9 @@ async function syncList(s, now) {
   try {
     const res = await fetch(POOL_URL, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return withPool(s, { list: parsePool(await res.json()), listAt: now });
+    const next = withPool(s, { list: parsePool(await res.json()), listAt: now });
+    // A board built from the six fallback accounts has earned no incumbency.
+    return s.listAt === 0 ? { ...next, provisional: true, rankedAt: 0, tryingSince: 0 } : next;
   } catch {
     return s;
   }
@@ -165,7 +168,8 @@ export async function refresh(prev, now = Date.now()) {
  * @param {State} s @param {string[]} addresses @param {Event[]} events @param {number} now
  */
 function rank(s, addresses, events, now) {
-  s.tryingSince ||= now;
+  // An attempt cut short by closing the app does not count as time spent retrying.
+  if (s.tryingSince === 0 || now - s.updatedAt > FRESH) s.tryingSince = now;
   const ready = addresses.filter((a) => isCurrent(s, a, now));
   const settled = ready.length === addresses.length
     || (now - s.tryingSince >= RETRY && ready.length * 2 >= addresses.length);
@@ -179,6 +183,7 @@ function rank(s, addresses, events, now) {
       risk: computeRisk(s.snapshots[address].positions, month[month.length - 1]?.equity ?? 0),
     };
   }));
+  s.scoredAt = now;
   const board = rotate(incumbents, s.ranked);
   if (incumbents.length) {
     for (const a of board) if (!incumbents.includes(a)) events.push({ t: now, address: a, text: '新進' });

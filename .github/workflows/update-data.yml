@@ -1,0 +1,40 @@
+name: update-data
+on:
+  schedule:
+    - cron: '23 0 * * *' # 08:23 in Taipei
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild the account list even if it is less than a week old
+        type: boolean
+  push:
+    branches: [main]
+    paths: [scripts/update-*.js, src/core.js, .github/workflows/update-data.yml]
+
+permissions:
+  contents: write
+
+concurrency: update-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/update-pool.js ${{ inputs.force && '--force' || '' }}
+      # The ranking does not depend on the weekly rebuild succeeding.
+      - run: node scripts/update-ranking.js
+        if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pool.json
+          if [ -f ranking.json ]; then git add ranking.json; fi
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: daily data update"
+          git pull --rebase origin main
+          git push
