@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">大戶輪動雷達</string>
+    <string name="widget_medium">大戶輪動雷達（中・前 3 人）</string>
+    <string name="widget_large">大戶輪動雷達（大・6 人）</string>
+    <string name="refresh">立刻更新</string>
+</resources>
