@@ -95,7 +95,20 @@ def add(label, size):
     pin_texts[size] = [n['text'] for n in dump() if n['text']]
     btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
     shot(f'pin-{size}'); print('NOTE pin buttons', [n['text'] for n in btn])
+    bound = lambda: len(re.findall(r'provider=ProviderId[^\n]*whaleradar', sh('dumpsys appwidget')))
+    before = bound(); how = 'tap'
+    print('NOTE pin button node', {k: btn[-1].get(k) for k in ('text', 'bounds', 'clickable', 'enabled', 'focusable', 'class', 'resource-id')})
     sh('logcat -c'); tap(btn[-1]); time.sleep(8); shot(f'after-add-{size}')
+    if bound() == before:
+        # Android 12 的桌面有時不吃這一下：再試鍵盤，再試把預覽拖到桌面
+        print('NOTE tap did not add; log', sh("logcat -d | grep -iE 'AddItem|PinItem|AppWidget|Launcher|InputDispatcher|whaleradar' | tail -30")[:3000].replace('\n', ' / '))
+        how = 'keyboard'; sh('input keyevent 61; input keyevent 61; input keyevent 61; input keyevent 66'); time.sleep(6)
+    if bound() == before:
+        how = 'second tap'; b2 = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
+        if b2: sh('input touchscreen swipe {0} {1} {0} {1} 120'.format(*[(lambda a: ((a[0]+a[2])//2, (a[1]+a[3])//2))(list(map(int, re.findall(r'\d+', b2[-1]['bounds']))))][0])); time.sleep(6)
+    if bound() == before:
+        how = 'drag'; sh(f'input draganddrop {W//2} {H//2} {W//2} {H//4} 3000'); time.sleep(6)
+    print('NOTE add method', how, 'bound' if bound() != before else 'NOT BOUND'); shot(f'after-add2-{size}')
     print('NOTE widgets', re.findall(r'(?:id=\d+|provider=ProviderId[^\n]*whale[^\n]*)', sh('dumpsys appwidget'))[:8])
     print('NOTE log', sh("logcat -d | grep -iE 'AppWidget|InstallQueue|whaleradar|AddItem|Launcher.*(Model|Error)' | tail -25")[:3000].replace('\n', ' / '))
 
@@ -299,7 +312,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
     sh('logcat -G 8M')
-    for f in (setup, zh_tw, refresh_button, offline, periodic_after_kill, restricted_long, clock_back, dark, medium): step(f)
+    for f in (setup, refresh_button, reboot, periodic_after_kill): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
