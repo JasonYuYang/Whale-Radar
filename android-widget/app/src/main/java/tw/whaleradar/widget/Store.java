@@ -45,9 +45,12 @@ final class Store {
     }
 
     private final Kv kv;
+    /** 時鐘一律在鎖裡面讀：先拿到鎖的人看到的時間一定不比後拿到的晚。 */
+    private final Clock clock;
 
-    Store(Kv kv) {
+    Store(Kv kv, Clock clock) {
         this.kv = kv;
+        this.clock = clock;
     }
 
     void stop(Run run) {
@@ -120,34 +123,40 @@ final class Store {
     // ---- 更新中 ----
 
     /** 登記一筆「更新中」（按下 ↻、或背景工作開始）。回傳它的代號。 */
-    long announce(long now, long elapsed) {
+    long announce() {
         synchronized (LOCK) {
             JSONObject m = meta();
             long id = m.optLong("busyNext") + 1;
             put(m, "busyNext", id);
-            put(m, "lastBegin", now);
-            addBusy(m, id, elapsed);
+            put(m, "lastBegin", clock.now());
+            addBusy(m, id);
             kv.put("meta", m.toString());
             return id;
         }
     }
 
-    /** 開始讀取時呼叫：那一筆若已逾時被拿掉，重新登記。 */
-    void keepBusy(long id, long elapsed) {
+    /**
+     * 真正開始讀取：領序號；那一筆「更新中」若已逾時被拿掉，重新登記。
+     * 已經被停止的更新什麼都不做，回傳 -1。
+     */
+    long begin(Run run, long busyId) {
         synchronized (LOCK) {
+            if (run.stopped) return -1;
             JSONObject m = meta();
             JSONObject busy = m.optJSONObject("busy");
-            if (busy != null && busy.has(String.valueOf(id))) return;
-            addBusy(m, id, elapsed);
-            kv.put("meta", m.toString());
+            if (busy == null || !busy.has(String.valueOf(busyId))) addBusy(m, busyId);
+            long seq = m.optLong("seq") + 1;
+            kv.put("meta", put(m, "seq", seq).toString());
+            return seq;
         }
     }
 
-    private void addBusy(JSONObject m, long id, long elapsed) {
+    private void addBusy(JSONObject m, long id) {
         JSONObject busy = m.optJSONObject("busy");
         if (busy == null) busy = new JSONObject();
         // 記下當時最新的嘗試序號：逾時的時候，如果已經有別的更新寫入過，就不算失敗
-        JSONObject entry = put(put(new JSONObject(), "until", elapsed + BUSY_MS), "try", parse(kv.get("state")).optLong("trySeq"));
+        JSONObject entry = put(put(put(new JSONObject(), "until", clock.elapsed() + BUSY_MS), "boot", clock.boot()),
+                "try", parse(kv.get("state")).optLong("trySeq"));
         put(m, "busy", put(busy, String.valueOf(id), entry));
     }
 
@@ -166,7 +175,7 @@ final class Store {
      *
      * @return 有沒有拿掉東西（要不要重畫）
      */
-    boolean expire(long elapsed) {
+    boolean expire() {
         synchronized (LOCK) {
             JSONObject m = meta();
             JSONObject busy = m.optJSONObject("busy");
@@ -175,7 +184,7 @@ final class Store {
             JSONObject state = parse(kv.get("state"));
             for (String id : keys(busy)) {
                 JSONObject e = busy.optJSONObject(id);
-                if (e != null && active(e.optLong("until"), elapsed)) continue;
+                if (active(e)) continue;
                 busy.remove(id);
                 removed = true;
                 if (e != null && state.optLong("trySeq") == e.optLong("try")) failed = true;
@@ -187,25 +196,24 @@ final class Store {
         }
     }
 
-    /** 還沒到期；重開機後 elapsed 會歸零，所以「還要等超過 BUSY_MS」也算過期。 */
-    private static boolean active(long until, long elapsed) {
-        return elapsed < until && until - elapsed <= BUSY_MS;
+    /** 還沒到期，而且是這次開機登記的（重開機後 elapsed 歸零，舊的一律算過期）。 */
+    private boolean active(JSONObject e) {
+        return e != null && e.optLong("boot") == clock.boot() && clock.elapsed() < e.optLong("until");
     }
 
-    boolean busy(long elapsed) {
-        return nextDeadline(elapsed) > 0;
+    boolean busy() {
+        return nextDeadline() > 0;
     }
 
     /** 最早一筆「更新中」到期的時間（elapsed）；沒有就是 0。 */
-    long nextDeadline(long elapsed) {
+    long nextDeadline() {
         synchronized (LOCK) {
             JSONObject busy = meta().optJSONObject("busy");
             long next = 0;
             if (busy == null) return 0;
             for (String id : keys(busy)) {
                 JSONObject e = busy.optJSONObject(id);
-                long until = e == null ? 0 : e.optLong("until");
-                if (active(until, elapsed) && (next == 0 || until < next)) next = until;
+                if (active(e) && (next == 0 || e.optLong("until") < next)) next = e.optLong("until");
             }
             return next;
         }

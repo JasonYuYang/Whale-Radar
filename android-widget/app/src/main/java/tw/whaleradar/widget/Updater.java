@@ -37,7 +37,7 @@ final class Updater {
 
     /** 按下 ↻、或背景工作開始：只負責顯示「更新中」，還不領序號。回傳代號給 run()。 */
     long announce() {
-        long id = store.announce(clock.now(), clock.elapsed());
+        long id = store.announce();
         redraw.run();
         return id;
     }
@@ -45,9 +45,11 @@ final class Updater {
     /** 真正去讀。回傳時已經寫入，或已經被停止（被停止的不寫入）。 */
     void run(long busyId, Store.Run run) {
         try {
-            store.keepBusy(busyId, clock.elapsed());
+            // 序號在真正開始發請求時才領：誰先開始讀，誰的資料就比較舊。已被停止的不領、也不登記
+            long seq = store.begin(run, busyId);
+            if (seq < 0) return;
             redraw.run();
-            fetchAndCommit(run);
+            fetchAndCommit(run, seq);
         } catch (Throwable ignored) {
         } finally {
             // 被停止的由停止它的人決定「更新中」要不要留著（等重排）
@@ -56,12 +58,10 @@ final class Updater {
         }
     }
 
-    private void fetchAndCommit(Store.Run run) throws InterruptedException {
-        // 序號在真正開始發請求時才領：誰先開始讀，誰的資料就比較舊
-        long seq = store.nextSeq();
+    private void fetchAndCommit(Store.Run run, long seq) throws InterruptedException {
         JSONObject ranking = null;
         try {
-            ranking = Api.ranking(http);
+            ranking = Api.timed(clock, () -> Api.ranking(http)).value;
         } catch (Exception ignored) {
         }
         // 排名檔讀不到就用上次存的名單
@@ -95,11 +95,20 @@ final class Updater {
             pool.shutdown();
             if (!pool.awaitTermination(3, TimeUnit.MINUTES)) pool.shutdownNow();
         }
-        // 「讀到」的時間是最後一筆倉位的時間，不是整次更新收尾的時間
+        // 超過上限還沒讀完的請求可能在這之後才回來：先照一張相，之後只用這份，
+        // 「讀到」的時間和寫進去的資料才會一致
+        List<Store.Res> done = new ArrayList<>();
         long readAt = 0;
         for (Store.Res r : results) {
-            if (r.pos != null) readAt = Math.max(readAt, r.posAt);
+            Store.Res copy = new Store.Res(r.addr);
+            copy.pos = r.pos; // 先讀資料再讀時間：資料寫入時，時間一定已經寫好
+            copy.posAt = r.posAt;
+            copy.curve = r.curve;
+            copy.curveAt = r.curveAt;
+            done.add(copy);
+            // 「讀到」的時間是最後一筆倉位的時間，不是整次更新收尾的時間
+            if (copy.pos != null) readAt = Math.max(readAt, copy.posAt);
         }
-        store.commit(run, seq, ranking, results, readAt);
+        store.commit(run, seq, ranking, done, readAt);
     }
 }

@@ -53,4 +53,31 @@ public class ReadTimeTest {
         w.update();
         assertFalse(w.screen().failed);
     }
+
+    @Test
+    public void theLimitIsMeasuredInElapsedTimeNotWallClock() {
+        Fakes.World w = new Fakes.World();
+        w.net.ranking = Fakes.ranking(Fakes.A);
+        // 讀取途中牆上時鐘被往前調 2 小時，但實際只過了一瞬間：資料仍然可用
+        w.net.hook = (type, user) -> {
+            if (type.equals("clearinghouseState")) w.clock.jumpWallClock(2 * 3_600_000L);
+        };
+        w.update();
+        assertFalse(w.screen().failed);
+        assertEquals("做多 BTC $20萬", w.screen().rows.get(0).pos);
+    }
+
+    @Test
+    public void aRankingRequestThatTookOverSixtySecondsIsDiscarded() {
+        Fakes.World w = new Fakes.World();
+        w.update(); // 先存一份排名（name1、name2）
+        w.net.ranking = Fakes.ranking(Fakes.B);
+        w.net.hook = (type, user) -> {
+            if (type.equals("ranking")) w.clock.advance(61_000);
+        };
+        w.update();
+        Screen s = w.screen();
+        assertEquals("排名檔讀太久要丟掉，沿用已存的名單", 2, s.rows.size());
+        assertFalse("倉位照樣讀到，不算失敗", s.failed);
+    }
 }

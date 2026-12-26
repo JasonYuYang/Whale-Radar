@@ -3,6 +3,8 @@ package tw.whaleradar.widget;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -160,7 +162,8 @@ final class Screen {
     static String money(double v) {
         if (Double.isNaN(v)) return "";
         double a = Math.abs(v);
-        String s = a >= 1e8 ? String.format(Locale.US, "%.2f億", a / 1e8)
+        // BigDecimal(double) 是浮點數真正的值，四捨五入的結果才會和 JS 的 toFixed(2) 一樣
+        String s = a >= 1e8 ? new BigDecimal(a / 1e8).setScale(2, RoundingMode.HALF_UP).toPlainString() + "億"
                 : a >= 1e4 ? Math.round(a / 1e4) + "萬"
                 : String.valueOf(Math.round(a));
         return (v < 0 ? "-" : "") + "$" + s;

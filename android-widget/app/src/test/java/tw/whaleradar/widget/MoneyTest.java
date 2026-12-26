@@ -22,6 +22,15 @@ public class MoneyTest {
         assertEquals("-$2萬", Screen.money(-20_000));
     }
 
+    /** JS 的 toFixed(2) 看的是浮點數真正的值：1.005 其實略小於 1.005，所以是 1.00。 */
+    @Test
+    public void roundsTiesLikeTheWebApp() {
+        assertEquals("$1.00億", Screen.money(100_500_000));
+        assertEquals("$1.01億", Screen.money(101_500_000));
+        assertEquals("-$1.00億", Screen.money(-100_500_000));
+        assertEquals("$1.13億", Screen.money(112_500_000));
+    }
+
     @Test
     public void theRowUsesIt() {
         Fakes.World w = new Fakes.World();

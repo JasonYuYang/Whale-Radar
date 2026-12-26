@@ -38,16 +38,15 @@ final class Render {
     /** synchronized：確保最後送到主畫面的一定是最新的狀態。 */
     static synchronized void all(Context c) {
         Store store = App.store(c);
-        long elapsed = App.CLOCK.elapsed();
         // 逾時的「更新中」在這裡拿掉並改成「更新失敗」
-        store.expire(elapsed);
-        Jobs.scheduleBusyTimeout(c, store.nextDeadline(elapsed), elapsed);
+        store.expire();
+        Jobs.scheduleBusyTimeout(c, store.nextDeadline(), App.CLOCK.elapsed());
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int[] medium = m.getAppWidgetIds(new ComponentName(c, MediumWidget.class));
         int[] large = m.getAppWidgetIds(new ComponentName(c, LargeWidget.class));
         if (medium.length == 0 && large.length == 0) return;
         JSONObject state = store.load();
-        boolean busy = store.busy(elapsed);
+        boolean busy = store.busy();
         long now = App.CLOCK.now();
         for (int id : medium) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 3, now));
         for (int id : large) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 6, now));

@@ -25,7 +25,7 @@ public class BusyTimeoutTest {
         assertFalse(waiting.failed);
 
         w.clock.advance(2_000);
-        assertTrue("逾時要回報需要重畫", w.store.expire(w.clock.elapsed()) || !w.screen().busy);
+        assertTrue("逾時要回報需要重畫", w.store.expire());
         Screen after = w.screen();
         assertFalse("超過 60 秒不可再顯示更新中", after.busy);
         assertTrue("逾時要顯示更新失敗", after.failed);
@@ -60,10 +60,17 @@ public class BusyTimeoutTest {
     }
 
     @Test
-    public void aRebootDoesNotLeaveBusyStuck() {
-        goodUpdateThenPressRefreshWithoutTheJobEverRunning();
-        // 重開機：elapsed 歸零，比登記的到期時間小很多
-        Store rebooted = new Store(w.kv);
-        assertFalse(rebooted.busy(5_000));
+    public void aRebootEndsBusyEvenWhenTheNewUptimeLooksLikeTheOldOne() {
+        w.update();
+        w.updater.announce(); // 開機後 30 秒按下，到期時間是開機後 90 秒
+        w.clock.advance(20_000);
+        assertTrue(w.screen().busy);
+        w.clock.reboot();
+        w.restartProcess();
+        w.clock.advance(40_000); // 新的一次開機後 40 秒：比舊的到期時間早，但那是上一次開機的事
+        Screen after = w.screen();
+        assertFalse("重開機後不可再顯示上一次開機的更新中", after.busy);
+        assertTrue(after.failed);
+        assertEquals("10:00 讀到", after.read);
     }
 }

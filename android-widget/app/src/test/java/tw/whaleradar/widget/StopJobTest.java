@@ -1,5 +1,6 @@
 package tw.whaleradar.widget;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -59,5 +60,24 @@ public class StopJobTest {
         assertTrue(finished.get() == 1);
         assertFalse("已經跑完的工作沒有東西可停", runner.stop(8));
         assertFalse(w.screen().failed);
+    }
+
+    /** 系統在執行緒還沒真正開始前就喊停：之後不可領序號、不可重新登記「更新中」。 */
+    @Test
+    public void aPeriodicJobStoppedBeforeItsThreadGotGoingLeavesNothingBehind() throws Exception {
+        JobRunner runner = new JobRunner(w.store, w.updater);
+        for (int i = 0; i < 300; i++) {
+            String before = String.valueOf(w.kv.get("state"));
+            Thread t = runner.start(100 + i, false, w.updater.announce(), finished::incrementAndGet);
+            boolean stoppedInTime = !runner.stop(100 + i) && finished.get() == 0;
+            t.join(10_000);
+            if (finished.get() > 0) { // 這一輪執行緒搶先跑完了，不算
+                finished.set(0);
+                continue;
+            }
+            assertTrue(stoppedInTime);
+            assertEquals("被停掉的更新不可寫入", before, String.valueOf(w.kv.get("state")));
+            assertFalse("被停掉的週期性更新不可留下更新中（第 " + i + " 輪）", w.store.busy());
+        }
     }
 }

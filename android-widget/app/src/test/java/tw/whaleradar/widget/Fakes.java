@@ -30,7 +30,7 @@ final class Fakes {
     }
 
     static final class ManualClock implements Clock {
-        private long now = T0, elapsed = 1_000_000;
+        private long now = T0, elapsed = 30_000, boot = 7;
 
         @Override
         public synchronized long now() {
@@ -40,6 +40,22 @@ final class Fakes {
         @Override
         public synchronized long elapsed() {
             return elapsed;
+        }
+
+        @Override
+        public synchronized long boot() {
+            return boot;
+        }
+
+        /** 重開機：開機後經過的時間歸零。 */
+        synchronized void reboot() {
+            boot++;
+            elapsed = 0;
+        }
+
+        /** 只有牆上時鐘跳動（例如使用者改時間、網路對時），實際沒有經過那麼久。 */
+        synchronized void jumpWallClock(long ms) {
+            now += ms;
         }
 
         /** 時間過去了（休眠也算）。 */
@@ -118,12 +134,12 @@ final class Fakes {
         final MemKv kv = new MemKv();
         final ManualClock clock = new ManualClock();
         final Net net = new Net();
-        Store store = new Store(kv);
+        Store store = new Store(kv, clock);
         Updater updater = new Updater(store, net, clock, () -> {});
 
         /** 行程被關掉再起來：記憶體裡的東西都沒了，只剩存起來的。 */
         void restartProcess() {
-            store = new Store(kv);
+            store = new Store(kv, clock);
             updater = new Updater(store, net, clock, () -> {});
         }
 
@@ -134,8 +150,8 @@ final class Fakes {
 
         /** 現在畫面上會是什麼。 */
         Screen screen() {
-            store.expire(clock.elapsed());
-            return Screen.of(store.load(), clock.now(), 6, store.busy(clock.elapsed()), TAIPEI);
+            store.expire();
+            return Screen.of(store.load(), clock.now(), 6, store.busy(), TAIPEI);
         }
     }
 }
