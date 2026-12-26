@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="card">#1C1C1E</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="sub">#A1A1A6</color>
+    <color name="line">#38383A</color>
+    <color name="btn">#2C2C2E</color>
+    <color name="accent">#4DA3FF</color>
+    <color name="up">#30D158</color>
+    <color name="down">#FF6961</color>
+    <color name="up_line">#30D158</color>
+    <color name="down_line">#FF453A</color>
+    <color name="old">#8E8E93</color>
+    <color name="stale">#FFB340</color>
+    <color name="pill_ink">#000000</color>
+</resources>

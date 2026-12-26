@@ -52,25 +52,23 @@ public class MainActivity extends Activity {
 
         TextView text = new TextView(this);
         text.setTextSize(16);
-        text.setText("大戶輪動雷達是主畫面小工具。\n\n長按主畫面空白處 → 小工具 → 大戶輪動雷達，"
-                + "選中尺寸（前 3 人）或大尺寸（6 人）。\n\n加入後每 15 分鐘在背景自動更新，不必打開這個 App。");
+        text.setText(R.string.main_intro);
         box.addView(text);
 
         AppWidgetManager m = AppWidgetManager.getInstance(this);
         if (m.isRequestPinAppWidgetSupported()) {
-            box.addView(pinButton(m, "加入中尺寸", MediumWidget.class));
-            box.addView(pinButton(m, "加入大尺寸", LargeWidget.class));
+            box.addView(pinButton(m, getString(R.string.main_add_medium), MediumWidget.class));
+            box.addView(pinButton(m, getString(R.string.main_add_large), LargeWidget.class));
         }
 
         restrictedText = new TextView(this);
         restrictedText.setTextSize(16);
-        restrictedText.setTextColor(Screen.DOWN);
+        restrictedText.setTextColor(getColor(R.color.down));
         restrictedText.setPadding(0, pad, 0, 0);
-        restrictedText.setText("這個 App 的背景活動目前被限制，小工具不會自動更新，按 ↻ 也可能沒反應。"
-                + "請到設定把電池用量改成「不受限制」或「最佳化」。");
+        restrictedText.setText(R.string.main_restricted);
         box.addView(restrictedText);
         restrictedButton = new Button(this);
-        restrictedButton.setText("前往設定");
+        restrictedButton.setText(R.string.main_settings);
         restrictedButton.setOnClickListener(v -> openSettings());
         box.addView(restrictedButton);
 

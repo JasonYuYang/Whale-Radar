@@ -46,9 +46,10 @@ public class MalformedDataTest {
         w.net.positions.put(Fakes.A, Fakes.state(Fakes.position("BTC", "2", "200000", "\"abc\"")));
         w.update();
         Screen s = w.screen();
-        assertEquals("讀不到", s.rows.get(0).pos);
+        assertEquals("讀不到", s.rows.get(0).value);
         assertEquals("", s.rows.get(0).liq);
-        assertEquals("做多 BTC $20萬", s.rows.get(1).pos);
+        assertEquals("$20萬", s.rows.get(1).value);
+        assertEquals("做多 BTC", s.rows.get(1).pill);
     }
 
     @Test
@@ -58,9 +59,11 @@ public class MalformedDataTest {
         w.update();
         Screen s = w.screen();
         assertEquals(2, s.rows.size());
-        assertEquals("1  name1", s.rows.get(0).name);
-        assertEquals("讀不到", s.rows.get(0).pos);
-        assertEquals("做多 BTC $20萬", s.rows.get(1).pos);
+        assertEquals("name1", s.rows.get(0).name);
+        assertEquals("#1 · 90 分", s.rows.get(0).sub);
+        assertEquals("讀不到", s.rows.get(0).value);
+        assertEquals("$20萬", s.rows.get(1).value);
+        assertEquals("做多 BTC", s.rows.get(1).pill);
         assertFalse("還有一個地址讀到了", s.failed);
     }
 
@@ -71,7 +74,7 @@ public class MalformedDataTest {
         w.update();
         Screen s = w.screen();
         assertTrue("全部都缺 address，頂部要顯示更新失敗", s.failed);
-        assertEquals("讀不到", s.rows.get(0).pos);
-        assertEquals("讀不到", s.rows.get(1).pos);
+        assertEquals("讀不到", s.rows.get(0).value);
+        assertEquals("讀不到", s.rows.get(1).value);
     }
 }

@@ -1,0 +1,140 @@
+package tw.whaleradar.widget;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Locale;
+
+/** 畫面上的用語，中文和英文各一套；跟著手機語言選。不依賴 Android。 */
+abstract class Words {
+    static final Words ZH = new Zh(), EN = new En();
+
+    /** 手機語言是中文就用中文，其他一律英文。 */
+    static Words of(Locale locale) {
+        return locale != null && "zh".equals(locale.getLanguage()) ? ZH : EN;
+    }
+
+    abstract String updating();
+
+    abstract String failed();
+
+    /** 頂部的讀取時間，例如「10:42 讀到」。 */
+    abstract String read(String when);
+
+    abstract String notReadYet();
+
+    abstract String ranking(String date, boolean expired);
+
+    abstract String rankingDateUnknown();
+
+    abstract String rankingUnavailable();
+
+    abstract String emptyBoard();
+
+    abstract String noDataYet();
+
+    /** 名字下面那行：名次和分數。 */
+    abstract String sub(String rank, String score);
+
+    abstract String stale(String when);
+
+    /** 高度不夠放三行時，分數和「舊」的時間併成一行（名次看行的順序就知道）。 */
+    abstract String scoreAndStale(String score, String stale);
+
+    /** 一行字的高度是字級的幾倍；中文字比較高。 */
+    abstract float lineHeight();
+
+    abstract String side(boolean isLong);
+
+    abstract String noPosition();
+
+    abstract String unavailable();
+
+    /** 有倉位但沒有強平價。 */
+    abstract String noLiquidationPrice();
+
+    abstract String monthDay(int month, int day);
+
+    abstract String money(double v);
+
+    String md(long ms, ZoneId zone) {
+        ZonedDateTime t = Instant.ofEpochMilli(ms).atZone(zone);
+        return monthDay(t.getMonthValue(), t.getDayOfMonth());
+    }
+
+    private static final class Zh extends Words {
+        @Override String updating() { return "更新中"; }
+        @Override String failed() { return "更新失敗"; }
+        @Override String read(String when) { return when + " 讀到"; }
+        @Override String notReadYet() { return "尚未讀到"; }
+        @Override String ranking(String date, boolean expired) { return date + " 排名" + (expired ? " 過期" : ""); }
+        @Override String rankingDateUnknown() { return "排名日期不明"; }
+        @Override String rankingUnavailable() { return "讀不到排名"; }
+        @Override String emptyBoard() { return "排名檔裡沒有帳戶"; }
+        @Override String noDataYet() { return "尚未讀到資料"; }
+        @Override String sub(String rank, String score) { return "#" + rank + " · " + score + " 分"; }
+        @Override String stale(String when) { return "舊 " + when; }
+        @Override String scoreAndStale(String score, String stale) { return score + " 分 · " + stale; }
+        @Override float lineHeight() { return 1.48f; }
+        @Override String side(boolean isLong) { return isLong ? "做多" : "做空"; }
+        @Override String noPosition() { return "空倉"; }
+        @Override String unavailable() { return "讀不到"; }
+        @Override String noLiquidationPrice() { return "無"; }
+        @Override String monthDay(int month, int day) { return month + "/" + day; }
+
+        /** 中文單位，和網頁版 src/core.js 的 money() 一致。 */
+        @Override
+        String money(double v) {
+            if (Double.isNaN(v)) return "";
+            double a = Math.abs(v);
+            // BigDecimal(double) 是浮點數真正的值，四捨五入的結果才會和 JS 的 toFixed(2) 一樣
+            String s = a >= 1e8 ? new BigDecimal(a / 1e8).setScale(2, RoundingMode.HALF_UP).toPlainString() + "億"
+                    : a >= 1e4 ? Math.round(a / 1e4) + "萬"
+                    : String.valueOf(Math.round(a));
+            return (v < 0 ? "-" : "") + "$" + s;
+        }
+    }
+
+    private static final class En extends Words {
+        private static final String[] MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+        @Override String updating() { return "Updating…"; }
+        @Override String failed() { return "Update failed"; }
+        @Override String read(String when) { return when; }
+        @Override String notReadYet() { return "Not read yet"; }
+        @Override String ranking(String date, boolean expired) { return date + " ranking" + (expired ? " · expired" : ""); }
+        @Override String rankingDateUnknown() { return "Ranking date unknown"; }
+        @Override String rankingUnavailable() { return "Ranking unavailable"; }
+        @Override String emptyBoard() { return "No accounts in the ranking"; }
+        @Override String noDataYet() { return "No data yet"; }
+        @Override String sub(String rank, String score) { return "#" + rank + " · Score " + score; }
+        @Override String stale(String when) { return "Stale " + when; }
+        @Override String scoreAndStale(String score, String stale) { return "Score " + score + " · " + stale; }
+        @Override float lineHeight() { return 1.22f; }
+        @Override String side(boolean isLong) { return isLong ? "Long" : "Short"; }
+        @Override String noPosition() { return "No position"; }
+        @Override String unavailable() { return "Unavailable"; }
+        @Override String noLiquidationPrice() { return "None"; }
+        @Override String monthDay(int month, int day) { return MONTHS[month - 1] + " " + day; }
+
+        /** 三位有效數字：$1.57M、$16.9M、$169M；不到一千顯示整數。 */
+        @Override
+        String money(double v) {
+            if (Double.isNaN(v)) return "";
+            double a = Math.abs(v);
+            String sign = v < 0 ? "-" : "";
+            double[] units = {1e9, 1e6, 1e3};
+            String[] names = {"B", "M", "K"};
+            for (int i = 0; i < units.length; i++) {
+                double x = a / units[i];
+                // 999,600 要寫成 $1.00M，不是 $1000K
+                if (x < 0.9995) continue;
+                int decimals = x < 9.995 ? 2 : x < 99.95 ? 1 : 0;
+                return sign + "$" + new BigDecimal(x).setScale(decimals, RoundingMode.HALF_UP).toPlainString() + names[i];
+            }
+            return sign + "$" + Math.round(a);
+        }
+    }
+}

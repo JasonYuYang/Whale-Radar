@@ -1,7 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">大戶輪動雷達</string>
-    <string name="widget_medium">大戶輪動雷達（中・前 3 人）</string>
-    <string name="widget_large">大戶輪動雷達（大・6 人）</string>
-    <string name="refresh">立刻更新</string>
+    <string name="lang" translatable="false">en</string>
+    <string name="app_name">Whale Radar</string>
+    <string name="widget_medium">Whale Radar (medium · top 3)</string>
+    <string name="widget_large">Whale Radar (large · 6)</string>
+    <string name="refresh">Refresh now</string>
+    <string name="col_position">POSITION</string>
+    <string name="col_liq">TO LIQ</string>
+    <string name="sample_tag">Sample</string>
+    <string name="sample_head">09:41 · sample numbers</string>
+    <string name="main_intro">Whale Radar is a home screen widget.\n\nTouch and hold an empty spot on the home screen → Widgets → Whale Radar, then pick the medium size (top 3) or the large size (6).\n\nOnce added it refreshes in the background every 15 minutes. There is no need to open this app.</string>
+    <string name="main_add_medium">Add medium widget</string>
+    <string name="main_add_large">Add large widget</string>
+    <string name="main_restricted">Background activity is restricted for this app. The widget will not refresh on its own and ↻ may do nothing. In Settings, change battery usage to Unrestricted or Optimized.</string>
+    <string name="main_settings">Open settings</string>
+    <string name="s1_name">Sample A</string>
+    <string name="s1_sub">#1 · Score 84</string>
+    <string name="s1_value">$4.20M</string>
+    <string name="s1_pill">Long BTC +2</string>
+    <string name="s2_name">Sample B</string>
+    <string name="s2_sub">#2 · Score 83</string>
+    <string name="s2_value">$1.80M</string>
+    <string name="s2_pill">Short ETH</string>
+    <string name="s3_name">Sample C</string>
+    <string name="s3_sub">#3 · Score 81</string>
+    <string name="s3_value">No position</string>
+    <string name="s3_pill"></string>
+    <string name="s4_name">Sample D</string>
+    <string name="s4_sub">#4 · Score 69</string>
+    <string name="s4_value">$960K</string>
+    <string name="s4_pill">Long SOL +1</string>
+    <string name="s5_name">Sample E</string>
+    <string name="s5_sub">#5 · Score 67</string>
+    <string name="s5_value">$2.60M</string>
+    <string name="s5_pill">Short BTC +3</string>
+    <string name="s6_name">Sample F</string>
+    <string name="s6_sub">#6 · Score 65</string>
+    <string name="s6_value">$730K</string>
+    <string name="s6_pill">Long HYPE</string>
 </resources>

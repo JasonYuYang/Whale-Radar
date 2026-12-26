@@ -134,6 +134,7 @@ final class Fakes {
         final MemKv kv = new MemKv();
         final ManualClock clock = new ManualClock();
         final Net net = new Net();
+        Words words = Words.ZH;
         Store store = new Store(kv, clock);
         Updater updater = new Updater(store, net, clock, () -> {});
 
@@ -151,7 +152,7 @@ final class Fakes {
         /** 現在畫面上會是什麼。 */
         Screen screen() {
             store.expire();
-            return Screen.of(store.load(), clock.now(), 6, store.busy(), TAIPEI);
+            return Screen.of(store.load(), clock.now(), 6, store.busy(), TAIPEI, words);
         }
     }
 }

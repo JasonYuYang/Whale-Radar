@@ -27,12 +27,12 @@ public class VerifiedRulesTest {
         w.net.positions.put(Fakes.B, Fakes.state(Fakes.position("BTC", "1", "100", "\"90.04\"")));
         w.update();
         Screen s = w.screen();
-        assertEquals("離強平 10.0%", s.rows.get(0).liq);
-        assertEquals(Screen.SUB, s.rows.get(0).liqColor);
-        assertEquals("離強平 9.9%", s.rows.get(1).liq);
-        assertEquals(Screen.DOWN, s.rows.get(1).liqColor);
-        assertEquals(Screen.DOWN, s.rows.get(0).posColor);
-        assertEquals(Screen.UP, s.rows.get(1).posColor);
+        assertEquals("10.0%", s.rows.get(0).liq);
+        assertEquals(Screen.Tone.SUB, s.rows.get(0).liqTone);
+        assertEquals("9.9%", s.rows.get(1).liq);
+        assertEquals(Screen.Tone.DOWN, s.rows.get(1).liqTone);
+        assertEquals(Screen.Tone.DOWN, s.rows.get(0).pillTone);
+        assertEquals(Screen.Tone.UP, s.rows.get(1).pillTone);
     }
 
     @Test
@@ -44,10 +44,10 @@ public class VerifiedRulesTest {
         w.net.offline = true;
         w.update();
         Screen s = w.screen();
-        assertEquals("1  name1", s.rows.get(0).name);
-        assertEquals("90 分", s.rows.get(0).score);
+        assertEquals("name1", s.rows.get(0).name);
+        assertEquals("#1 · 90 分", s.rows.get(0).sub);
         assertEquals("舊 12/26 10:00", s.rows.get(0).stale);
-        assertEquals(Screen.OLD, s.rows.get(0).curveColor);
+        assertEquals(Screen.Tone.OLD, s.rows.get(0).curveTone);
         assertEquals("12/26 10:00 讀到", s.read);
         assertFalse(s.busy);
     }

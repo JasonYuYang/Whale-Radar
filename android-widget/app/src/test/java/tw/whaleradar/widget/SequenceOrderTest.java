@@ -26,7 +26,7 @@ public class SequenceOrderTest {
         Screen s = w.screen();
         assertFalse("最後開始讀的那次全部成功，不該顯示更新失敗", s.failed);
         assertEquals("", s.rows.get(0).stale);
-        assertEquals(Screen.UP, s.rows.get(0).curveColor);
+        assertEquals(Screen.Tone.UP, s.rows.get(0).curveTone);
         assertEquals("10:00 讀到", s.read);
     }
 
@@ -49,7 +49,8 @@ public class SequenceOrderTest {
         w.update();
 
         Screen s = w.screen();
-        assertEquals("做空 ETH $9萬", s.rows.get(0).pos);
+        assertEquals("$9萬", s.rows.get(0).value);
+        assertEquals("做空 ETH", s.rows.get(0).pill);
         assertEquals("較晚開始的那次成功了，不該被較早的失敗蓋掉", "", s.rows.get(0).stale);
         assertFalse(s.failed);
     }
