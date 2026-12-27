@@ -1,4 +1,4 @@
-import glob, json, math, random, time, urllib.request
+import bisect, glob, json, math, random, time, urllib.request
 import numpy as np
 random.seed(7); rng = np.random.default_rng(7)
 D = [json.load(open(f)) for f in sorted(glob.glob('shard-*.json'))]
@@ -80,15 +80,15 @@ for c in coins:
     last = -99
     for i in range(24, T):
         w = {}
-        for (k, j, d) in flow[c]:
-            if i - 24 < k <= i: w[j] = d
-        if len(w) >= 5 and i - last >= 24:
+        if i - last < 24: continue
+        for (k, j, d) in flow[c][bisect.bisect(flow[c], (i - 23,)):bisect.bisect(flow[c], (i + 1,))]: w[j] = d
+        if max(sum(d > 0 for d in w.values()), sum(d < 0 for d in w.values())) >= 5:   # PLAN: at least 5 on the SAME side
             s = sum(w.values()) / len(w)
             if abs(s) >= .6 : herd.append((c, i, int(np.sign(s)))); last = i   # 80% same side
 report('4 集體同向 >=5 戶、80%', herd)
 crowd = []
 for c in coins:
-    net = np.nansum(np.sign(P[c]), 0) / np.maximum(1, np.nansum(P[c] != 0, 0)); last = -99
+    net = np.nansum(np.sign(P[c]), 0) / np.maximum(1, np.sum((P[c] != 0) & ~np.isnan(P[c]), 0)); last = -99
     for i in range(24 * 14, T):
         past = net[:i]
         if i - last < 24: continue
@@ -107,6 +107,7 @@ report('6 恐慌抄底', panic); report('7 恐慌且巨鯨淨買', panicw)
 print('BASE24', {c: round(base[c, 24], 1) for c in coins}, 'RET60', {c: round((O[c][-1] / O[c][0] - 1) * 100, 1) for c in coins})
 # persistence, first half against second half of the last 30 days
 def daily(r):
+    if not r['pnl']: return []
     p = [(a[0], float(a[1]), float(b[1])) for a, b in zip(r['pnl'], r['eq'])]; out = []; hi = p[-1][0]
     at = lambda t: min(p, key=lambda x: abs(x[0] - t))
     while hi - 864e5 >= p[0][0] - 468e5:
