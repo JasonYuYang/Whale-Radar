@@ -13,79 +13,267 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
-import android.widget.Button;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** 只是說明頁：這個 App 的功能都在主畫面小工具上。 */
 public class MainActivity extends Activity {
     private TextView restrictedText;
-    private Button restrictedButton;
+    private TextView restrictedButton;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(getColor(R.color.card)));
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        getWindow().setBackgroundDrawable(new ColorDrawable(getColor(R.color.card)));
+        Words words = Words.of(getString(R.string.lang));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        padForSystemBars(box, 24);
+        padForSystemBars(box, 20);
 
-        TextView text = new TextView(this);
-        text.setTextSize(16);
-        text.setTextColor(getColor(R.color.ink));
-        text.setText(R.string.main_intro);
-        box.addView(text);
+        text(box, getString(R.string.help_page_title), 26, true, R.color.ink, 8);
 
-        AppWidgetManager m = AppWidgetManager.getInstance(this);
-        if (m.isRequestPinAppWidgetSupported()) {
-            box.addView(pinButton(m, getString(R.string.main_add_medium), MediumWidget.class));
-            box.addView(pinButton(m, getString(R.string.main_add_large), LargeWidget.class));
-        }
-
-        restrictedText = new TextView(this);
-        restrictedText.setTextSize(16);
-        restrictedText.setTextColor(getColor(R.color.down));
-        restrictedText.setPadding(0, pad, 0, 0);
-        restrictedText.setText(R.string.main_restricted);
-        box.addView(restrictedText);
-        restrictedButton = new Button(this);
+        // 背景被限制時小工具不會更新，這件事比說明重要，放最上面
+        restrictedText = text(box, getString(R.string.main_restricted), 15, false, R.color.down, 18);
+        restrictedButton = new TextView(this);
         restrictedButton.setText(R.string.main_settings);
+        restrictedButton.setTextSize(15);
+        restrictedButton.setTypeface(Typeface.DEFAULT_BOLD);
+        restrictedButton.setTextColor(getColor(R.color.accent));
+        restrictedButton.setGravity(Gravity.CENTER);
+        restrictedButton.setPadding(0, dp(13), 0, dp(13));
+        restrictedButton.setBackground(round(R.color.btn, 12, 0));
         restrictedButton.setOnClickListener(v -> openSettings());
-        box.addView(restrictedButton);
+        box.addView(restrictedButton, margin(10, 0));
 
-        // 說明：這是什麼、每個數字的意思、怎麼用
-        section(box, R.string.help_title, R.string.help_what);
-        section(box, R.string.help_legend_title, R.string.help_legend);
-        section(box, R.string.help_flags_title, R.string.help_flags);
-        section(box, R.string.help_use_title, R.string.help_use);
-        TextView note = new TextView(this);
-        note.setTextSize(12);
-        note.setTextColor(getColor(R.color.sub));
-        note.setPadding(0, pad, 0, 0);
-        note.setText(R.string.disclaimer);
-        box.addView(note);
+        // 圖解：一列和小工具一樣的示例，每個數字標上編號，下面照編號解釋
+        box.addView(demo(words), margin(14, 0));
+        String[] legend = getResources().getStringArray(R.array.help_legend);
+        heading(box, R.string.help_legend_title);
+        for (int i = 0; i < legend.length; i++) numbered(box, i + 1, legend[i], R.color.accent);
+
+        // 加到主畫面：兩張有尺寸示意的卡，並排
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        heading(box, R.string.help_add_title);
+        if (m.isRequestPinAppWidgetSupported()) {
+            LinearLayout tiles = new LinearLayout(this);
+            tiles.setOrientation(LinearLayout.HORIZONTAL);
+            tiles.addView(tile(m, R.string.main_add_large, R.string.help_tile_large, 44, true, LargeWidget.class), weight(0, 6));
+            tiles.addView(tile(m, R.string.main_add_medium, R.string.help_tile_medium, 24, false, MediumWidget.class), weight(6, 0));
+            box.addView(tiles, margin(4, 0));
+        }
+        text(box, getString(R.string.help_add_hint), 13, false, R.color.sub, 10);
+
+        // 橘色警示：一張卡，一列一項，左邊是畫面上的字、右邊是意思
+        heading(box, R.string.help_flags_title);
+        text(box, getString(R.string.help_flags_intro), 14, false, R.color.ink, 0);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(round(R.color.btn, 14, 0));
+        String[] flags = getResources().getStringArray(R.array.help_flags);
+        for (int i = 0; i < flags.length; i++) {
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(getColor(R.color.line));
+                card.addView(line, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
+            }
+            String[] kv = flags[i].split("\\|", 2);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(dp(14), dp(12), dp(14), dp(12));
+            TextView k = label(kv[0], 13, true, R.color.warn);
+            row.addView(k, new LinearLayout.LayoutParams(dp(92), LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView v = label(kv.length > 1 ? kv[1] : "", 14, false, R.color.ink);
+            v.setLineSpacing(0, 1.15f);
+            row.addView(v, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            card.addView(row);
+        }
+        box.addView(card, margin(10, 0));
+        text(box, getString(R.string.help_flags_note), 13, false, R.color.sub, 10);
+
+        heading(box, R.string.help_use_title);
+        String[] steps = getResources().getStringArray(R.array.help_steps);
+        for (int i = 0; i < steps.length; i++) numbered(box, i + 1, steps[i], R.color.ink);
+
+        heading(box, R.string.help_title);
+        text(box, getString(R.string.help_what), 14.5f, false, R.color.ink, 0).setLineSpacing(0, 1.2f);
+        text(box, getString(R.string.disclaimer), 12, false, R.color.sub, 20);
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
     }
 
-    private void section(LinearLayout box, int title, int body) {
-        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+    /** 一列和小工具一樣的示例，數字是示例、不是真資料，所以標「示例」。 */
+    private View demo(Words w) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackground(round(R.color.btn, 16, 0));
+        wrap.setPadding(dp(10), dp(10), dp(10), dp(12));
+        wrap.addView(label(getString(R.string.sample_tag), 11, true, R.color.sub));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(round(R.color.card, 12, 0));
+        row.setPadding(dp(12), dp(10), dp(10), dp(10));
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.addView(marked(label("0xdcd6", 15, true, R.color.ink), 1));
+        left.addView(marked(label(w.sub("2", "84"), 11.5f, false, R.color.sub), 2));
+        left.addView(marked(label(getString(R.string.help_demo_tag), 10.5f, true, R.color.warn), 6));
+        row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+        android.widget.ImageView spark = new android.widget.ImageView(this);
+        spark.setImageResource(R.drawable.spark_up);
+        spark.setColorFilter(getColor(R.color.up_line));
+        row.addView(under(spark, 3, dp(44), dp(20)));
+
+        LinearLayout value = new LinearLayout(this);
+        value.setOrientation(LinearLayout.VERTICAL);
+        value.setGravity(Gravity.END);
+        value.addView(label(w.money(1_450_000), 14, true, R.color.ink));
+        TextView pill = label(w.side(false) + " HYPE +1", 10.5f, true, R.color.pill_ink);
+        pill.setBackgroundResource(R.drawable.pill_down);
+        pill.setPadding(dp(5), dp(1), dp(5), dp(1));
+        value.addView(pill);
+        row.addView(under(value, 4, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(under(label("74.5%", 12, true, R.color.sub), 5, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        wrap.addView(row, margin(6, 0));
+        return wrap;
+    }
+
+    /** 文字後面接編號。 */
+    private View marked(TextView t, int n) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.HORIZONTAL);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(0, dp(1), 0, dp(1));
+        t.setSingleLine(true);
+        l.addView(t);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
+        p.leftMargin = dp(4);
+        l.addView(badge(n, R.color.accent, 10), p);
+        return l;
+    }
+
+    /** 編號放在內容上面，置中。 */
+    private View under(View v, int n, int w, int h) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
+        p.bottomMargin = dp(3);
+        l.addView(badge(n, R.color.accent, 10), p);
+        l.addView(v, new LinearLayout.LayoutParams(w, h));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(8);
+        l.setLayoutParams(lp);
+        return l;
+    }
+
+    private TextView badge(int n, int color, float sp) {
+        TextView b = label(String.valueOf(n), sp, true, R.color.card);
+        b.setGravity(Gravity.CENTER);
+        b.setIncludeFontPadding(false);
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(getColor(color));
+        b.setBackground(d);
+        return b;
+    }
+
+    /** 「標題|說明」一列：前面是編號，標題粗體。 */
+    private void numbered(LinearLayout box, int n, String item, int color) {
+        String[] kv = item.split("\\|", 2);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        bp.rightMargin = dp(10);
+        bp.topMargin = dp(1);
+        row.addView(badge(n, color, 12), bp);
+        android.text.SpannableString s = new android.text.SpannableString(kv.length > 1 ? kv[0] + "　" + kv[1] : kv[0]);
+        if (kv.length > 1) s.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, kv[0].length(), 0);
+        TextView t = label("", 14.5f, false, R.color.ink);
+        t.setText(s);
+        t.setLineSpacing(0, 1.2f);
+        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        box.addView(row, margin(12, 0));
+    }
+
+    /** 加入小工具的卡：上面一塊示意尺寸，下面是名稱和一句說明。 */
+    private View tile(AppWidgetManager m, int title, int sub, int blockDp, boolean primary, Class<?> provider) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(10), dp(14), dp(10), dp(12));
+        t.setBackground(round(primary ? R.color.accent : R.color.btn, 14, 0));
+        int ink = primary ? R.color.card : R.color.ink;
+        FrameLayout slot = new FrameLayout(this);
+        View block = new View(this);
+        GradientDrawable d = round(ink, 6, 0);
+        d.setAlpha(primary ? 230 : 70);
+        block.setBackground(d);
+        slot.addView(block, new FrameLayout.LayoutParams(dp(44), dp(blockDp), Gravity.CENTER));
+        t.addView(slot, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView name = label(getString(title), 15, true, ink);
+        name.setPadding(0, dp(8), 0, 0);
+        t.addView(name);
+        TextView s = label(getString(sub), 12, false, ink);
+        s.setAlpha(primary ? 0.85f : 0.6f);
+        t.addView(s);
+        t.setContentDescription(getString(title));
+        t.setOnClickListener(v -> m.requestPinAppWidget(new ComponentName(this, provider), null, null));
+        return t;
+    }
+
+    private void heading(LinearLayout box, int res) {
+        text(box, getString(res), 18, true, R.color.ink, 28);
+    }
+
+    private TextView label(String s, float sp, boolean bold, int color) {
         TextView t = new TextView(this);
-        t.setTextSize(19);
-        t.setTextColor(getColor(R.color.ink));
-        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setPadding(0, pad, 0, pad / 3);
-        t.setText(title);
-        box.addView(t);
-        TextView b = new TextView(this);
-        b.setTextSize(15);
-        b.setTextColor(getColor(R.color.ink));
-        b.setLineSpacing(0, 1.15f);
-        b.setText(body);
-        box.addView(b);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(getColor(color));
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private TextView text(LinearLayout box, String s, float sp, boolean bold, int color, int topDp) {
+        TextView t = label(s, sp, bold, color);
+        box.addView(t, margin(topDp, 0));
+        return t;
+    }
+
+    private LinearLayout.LayoutParams margin(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(topDp);
+        p.bottomMargin = dp(bottomDp);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams weight(int leftDp, int rightDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        p.leftMargin = dp(leftDp);
+        p.rightMargin = dp(rightDp);
+        return p;
+    }
+
+    private GradientDrawable round(int color, int radiusDp, int unused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(getColor(color));
+        d.setCornerRadius(dp(radiusDp));
+        return d;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     /** 邊距 = 系統邊距（狀態列、導覽列、瀏海）+ dp。 */
@@ -131,12 +319,5 @@ public class MainActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }
-    }
-
-    private Button pinButton(AppWidgetManager m, String label, Class<?> provider) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setOnClickListener(v -> m.requestPinAppWidget(new ComponentName(this, provider), null, null));
-        return b;
     }
 }
