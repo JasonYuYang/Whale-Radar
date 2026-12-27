@@ -60,7 +60,7 @@
     <string name="trader_flat">No open positions</string>
     <string name="trader_pos_head">%1$s %2$s　%3$s　%4$d×</string>
     <string name="trader_pos_px">Entry %1$s → now %2$s　unrealised %3$s</string>
-    <string name="trader_pos_liq">To liquidation %1$s　funding %2$s</string>
+    <string name="trader_pos_liq">To liquidation %1$s　funding %2$s (negative = paid)</string>
     <string name="trader_no_liq">none</string>
     <string name="trader_other">Other markets (%1$s)</string>
     <string name="trader_other_fail">Positions in other (HIP-3) markets could not be read; the list above may be incomplete.</string>

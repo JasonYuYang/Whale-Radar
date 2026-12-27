@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(getColor(R.color.card)));
         int pad = Math.round(24 * getResources().getDisplayMetrics().density);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -32,6 +33,7 @@ public class MainActivity extends Activity {
 
         TextView text = new TextView(this);
         text.setTextSize(16);
+        text.setTextColor(getColor(R.color.ink));
         text.setText(R.string.main_intro);
         box.addView(text);
 
@@ -58,6 +60,7 @@ public class MainActivity extends Activity {
         section(box, R.string.help_use_title, R.string.help_use);
         TextView note = new TextView(this);
         note.setTextSize(12);
+        note.setTextColor(getColor(R.color.sub));
         note.setPadding(0, pad, 0, 0);
         note.setText(R.string.disclaimer);
         box.addView(note);
@@ -71,12 +74,14 @@ public class MainActivity extends Activity {
         int pad = Math.round(24 * getResources().getDisplayMetrics().density);
         TextView t = new TextView(this);
         t.setTextSize(19);
+        t.setTextColor(getColor(R.color.ink));
         t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setPadding(0, pad, 0, pad / 3);
         t.setText(title);
         box.addView(t);
         TextView b = new TextView(this);
         b.setTextSize(15);
+        b.setTextColor(getColor(R.color.ink));
         b.setLineSpacing(0, 1.15f);
         b.setText(body);
         box.addView(b);

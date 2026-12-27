@@ -40,6 +40,8 @@ public class TraderActivity extends Activity {
             return;
         }
         words = Words.of(getString(R.string.lang));
+        // 背景和文字都用會跟著深淺色變的顏色，深色模式才不會變成白底白字
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(getColor(R.color.card)));
         ScrollView scroll = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
