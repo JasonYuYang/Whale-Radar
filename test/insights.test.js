@@ -32,6 +32,21 @@ test('adding to a winner is not averaging down; shorts are judged the other way 
   assert.equal(r.trips.length, 0, 'nothing was closed');
 });
 
+test('an order filled in pieces is one add; a liquidation in several fills is one event', () => {
+  const r = tripsOf([
+    fill(0, 'BTC', 'B', 100, 1, 0, 'Open Long', 0, { oid: 1 }),
+    fill(0.1, 'BTC', 'B', 99, 1, 1, 'Open Long', 0, { oid: 1 }),
+    fill(5, 'BTC', 'B', 95, 1, 2, 'Open Long', 0, { oid: 2 }),
+    fill(5.1, 'BTC', 'B', 94, 1, 3, 'Open Long', 0, { oid: 2 }),
+    fill(9, 'BTC', 'A', 80, 2, 4, 'Close Long', -30, { oid: 3, liquidation: { liquidatedUser: ME } }),
+    fill(9.01, 'BTC', 'A', 79, 2, 2, 'Close Long', -30, { oid: 4, liquidation: { liquidatedUser: ME } }),
+    fill(9.02, 'ETH', 'B', 10, 1, 0, 'Open Long', 0, { oid: 5 }),
+  ], ME);
+  assert.equal(r.adds, 1, 'the first order is the entry, the second is the add');
+  assert.equal(r.addsLosing, 1);
+  assert.equal(r.liquidations, 1);
+});
+
 test('a position already open at the first fill is not counted as a trip', () => {
   const r = tripsOf([
     fill(5, 'BTC', 'A', 100, 3, 3, 'Close Long', 50),
@@ -70,7 +85,7 @@ test('a short covered by spot of the same coin is reported as hedged', () => {
   const i = insightOf({ ...base, positions: [pos('HYPE', -100, 6000, -140)], spot: { balances: [{ coin: 'HYPE', total: '95' }, { coin: 'USDC', total: '9' }] } });
   assert.deepEqual(i.top, { coin: 'HYPE', long: false, value: 6000, entry: 59, hedgedPct: 95 });
   assert.equal(i.upnlPct, -14);
-  assert.equal(i.net, -6000);
+  assert.equal(i.net, -300, 'only the part spot does not offset counts as a bet');
 });
 
 test('spot does not hedge a long, and wrapped spot counts as the coin', () => {
