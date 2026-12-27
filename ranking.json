@@ -1,5 +1,5 @@
 {
-  "rankedAt": "2026-12-26T00:23:43.323Z",
+  "rankedAt": "2026-12-27T02:35:07.223Z",
   "listDate": "2026-12-26",
   "ranked": 27,
   "total": 30,
@@ -8,7 +8,7 @@
       "address": "0xab81fef97356d57cd30f8ceb15285b988682c608",
       "name": "0xab81",
       "rank": 1,
-      "score": 84
+      "score": 88
     },
     {
       "address": "0xdcd62a213d1009992da52d8428b5562adee065b0",
@@ -20,25 +20,486 @@
       "address": "0x36784a2d9d952e6d4fd6abfa25aea218a5ceb209",
       "name": "0x3678",
       "rank": 3,
-      "score": 81
-    },
-    {
-      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
-      "name": "0xaf0f",
-      "rank": 4,
-      "score": 69
+      "score": 82
     },
     {
       "address": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
       "name": "0xa522",
       "rank": 5,
-      "score": 67
+      "score": 72
     },
     {
       "address": "0x8afacaa08de7189d84db9d87b9c21c2f1ac28113",
       "name": "0x8afa",
       "rank": 6,
-      "score": 65
+      "score": 67
+    },
+    {
+      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
+      "name": "0xaf0f",
+      "rank": 10,
+      "score": 58
+    }
+  ],
+  "all": [
+    {
+      "address": "0xab81fef97356d57cd30f8ceb15285b988682c608",
+      "name": "0xab81",
+      "rank": 1,
+      "score": 88,
+      "parts": {
+        "sharpe": 81,
+        "drawdown": 96,
+        "risk": 88,
+        "consistency": 88
+      },
+      "days": 30,
+      "sharpe": 3.45,
+      "drawdown": 8.58,
+      "winDays": 60,
+      "leverage": 0.6
+    },
+    {
+      "address": "0xdcd62a213d1009992da52d8428b5562adee065b0",
+      "name": "0xdcd6",
+      "rank": 2,
+      "score": 83,
+      "parts": {
+        "sharpe": 96,
+        "drawdown": 100,
+        "risk": 62,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 4.99,
+      "drawdown": 3.74,
+      "winDays": 53.3,
+      "leverage": 1.26
+    },
+    {
+      "address": "0x36784a2d9d952e6d4fd6abfa25aea218a5ceb209",
+      "name": "0x3678",
+      "rank": 3,
+      "score": 82,
+      "parts": {
+        "sharpe": 100,
+        "drawdown": 88,
+        "risk": 40,
+        "consistency": 96
+      },
+      "days": 30,
+      "sharpe": 6.88,
+      "drawdown": 11.04,
+      "winDays": 70,
+      "leverage": 3.57
+    },
+    {
+      "address": "0xae78adaba70f18c15418001263504af373884520",
+      "name": "0xae78",
+      "rank": 4,
+      "score": 73,
+      "parts": {
+        "sharpe": 77,
+        "drawdown": 85,
+        "risk": 62,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 3.15,
+      "drawdown": 11.83,
+      "winDays": 53.3,
+      "leverage": 1.01
+    },
+    {
+      "address": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
+      "name": "0xa522",
+      "rank": 5,
+      "score": 72,
+      "parts": {
+        "sharpe": 62,
+        "drawdown": 81,
+        "risk": 83,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 2.92,
+      "drawdown": 12.62,
+      "winDays": 53.3,
+      "leverage": 0.95
+    },
+    {
+      "address": "0x8afacaa08de7189d84db9d87b9c21c2f1ac28113",
+      "name": "0x8afa",
+      "rank": 6,
+      "score": 67,
+      "parts": {
+        "sharpe": 85,
+        "drawdown": 54,
+        "risk": 35,
+        "consistency": 100
+      },
+      "days": 30,
+      "sharpe": 3.85,
+      "drawdown": 23.13,
+      "winDays": 73.3,
+      "leverage": 1.19
+    },
+    {
+      "address": "0xb695651daa495f59dd2725c6fe98322d8b51a92d",
+      "name": "0xb695",
+      "rank": 7,
+      "score": 65,
+      "parts": {
+        "sharpe": 88,
+        "drawdown": 42,
+        "risk": 71,
+        "consistency": 38
+      },
+      "days": 30,
+      "sharpe": 3.96,
+      "drawdown": 26.31,
+      "winDays": 50,
+      "leverage": 0.54
+    },
+    {
+      "address": "0x99b807575a97d8bc68e758fea7ae311a828ec23b",
+      "name": "0x99b8",
+      "rank": 8,
+      "score": 65,
+      "parts": {
+        "sharpe": 92,
+        "drawdown": 38,
+        "risk": 37,
+        "consistency": 92
+      },
+      "days": 21,
+      "sharpe": 4.29,
+      "drawdown": 27.42,
+      "winDays": 66.7,
+      "leverage": 2.19
+    },
+    {
+      "address": "0xdd53c5297309130ab5fe5623dc905752e3342b13",
+      "name": "0xdd53",
+      "rank": 9,
+      "score": 63,
+      "parts": {
+        "sharpe": 54,
+        "drawdown": 62,
+        "risk": 90,
+        "consistency": 38
+      },
+      "days": 30,
+      "sharpe": 2.69,
+      "drawdown": 19.9,
+      "winDays": 50,
+      "leverage": 0.59
+    },
+    {
+      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
+      "name": "0xaf0f",
+      "rank": 10,
+      "score": 58,
+      "parts": {
+        "sharpe": 58,
+        "drawdown": 50,
+        "risk": 63,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 2.8,
+      "drawdown": 23.45,
+      "winDays": 53.3,
+      "leverage": 1.29
+    },
+    {
+      "address": "0x5c1b55d30981425dbc58dda9caba0171eb44a11d",
+      "name": "0x5c1b",
+      "rank": 11,
+      "score": 56,
+      "parts": {
+        "sharpe": 31,
+        "drawdown": 73,
+        "risk": 87,
+        "consistency": 38
+      },
+      "days": 30,
+      "sharpe": 0.99,
+      "drawdown": 16.08,
+      "winDays": 50,
+      "leverage": 0.75
+    },
+    {
+      "address": "0x98e073b579fd483eac8f10d5bd0b32c8c3bbd7e0",
+      "name": "0x98e0",
+      "rank": 12,
+      "score": 51,
+      "parts": {
+        "sharpe": 46,
+        "drawdown": 58,
+        "risk": 35,
+        "consistency": 81
+      },
+      "days": 30,
+      "sharpe": 1.91,
+      "drawdown": 21.08,
+      "winDays": 56.7,
+      "leverage": 1.33
+    },
+    {
+      "address": "0x9a12c794fba37287b3e7c1e86149d8b79770ebad",
+      "name": "0x9a12",
+      "rank": 13,
+      "score": 51,
+      "parts": {
+        "sharpe": 50,
+        "drawdown": 31,
+        "risk": 56,
+        "consistency": 81
+      },
+      "days": 30,
+      "sharpe": 2.51,
+      "drawdown": 38.79,
+      "winDays": 56.7,
+      "leverage": 1.3
+    },
+    {
+      "address": "0x757df2c060ec6c7ba898fa6570aa98c1f46294ba",
+      "name": "0x757d",
+      "rank": 14,
+      "score": 51,
+      "parts": {
+        "sharpe": 35,
+        "drawdown": 65,
+        "risk": 79,
+        "consistency": 17
+      },
+      "days": 30,
+      "sharpe": 1.13,
+      "drawdown": 17.14,
+      "winDays": 46.7,
+      "leverage": 0.96
+    },
+    {
+      "address": "0xe6df4ed7a6ccb8426cbc87bdcdd3cc6d0e6c0690",
+      "name": "0xe6df",
+      "rank": 15,
+      "score": 48,
+      "parts": {
+        "sharpe": 73,
+        "drawdown": 46,
+        "risk": 21,
+        "consistency": 38
+      },
+      "days": 30,
+      "sharpe": 3.11,
+      "drawdown": 24.41,
+      "winDays": 50,
+      "leverage": 1.54
+    },
+    {
+      "address": "0xf02d16a272a842f8bac1d9a9e773aba1933454c6",
+      "name": "0xf02d",
+      "rank": 16,
+      "score": 46,
+      "parts": {
+        "sharpe": 38,
+        "drawdown": 27,
+        "risk": 65,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 1.73,
+      "drawdown": 39.33,
+      "winDays": 53.3,
+      "leverage": 0.91
+    },
+    {
+      "address": "0x218a65e21eddeece7a9df38c6bbdd89f692b7da2",
+      "name": "BTC空頭",
+      "rank": 17,
+      "score": 46,
+      "parts": {
+        "sharpe": 65,
+        "drawdown": 19,
+        "risk": 23,
+        "consistency": 81
+      },
+      "days": 30,
+      "sharpe": 2.99,
+      "drawdown": 51.45,
+      "winDays": 56.7,
+      "leverage": 3.25
+    },
+    {
+      "address": "0x31ca8395cf837de08b24da3f660e77761dfb974b",
+      "name": "0x31ca",
+      "rank": 18,
+      "score": 44,
+      "parts": {
+        "sharpe": 0,
+        "drawdown": 92,
+        "risk": 81,
+        "consistency": 4
+      },
+      "days": 30,
+      "sharpe": -11.12,
+      "drawdown": 9.51,
+      "winDays": 33.3,
+      "leverage": 0.95
+    },
+    {
+      "address": "0x5d2822d7cf7f3aeefa3b92826645b5838b75caca",
+      "name": "BTC抄底",
+      "rank": 19,
+      "score": 41,
+      "parts": {
+        "sharpe": 69,
+        "drawdown": 23,
+        "risk": 27,
+        "consistency": 27
+      },
+      "days": 21,
+      "sharpe": 3.05,
+      "drawdown": 45.16,
+      "winDays": 47.6,
+      "leverage": 3.12
+    },
+    {
+      "address": "0x023a3d058020fb76cca98f01b3c48c8938a22355",
+      "name": "0x023a",
+      "rank": 20,
+      "score": 38,
+      "parts": {
+        "sharpe": 12,
+        "drawdown": 69,
+        "risk": 44,
+        "consistency": 38
+      },
+      "days": 30,
+      "sharpe": -1.84,
+      "drawdown": 16.55,
+      "winDays": 50,
+      "leverage": 2.1
+    },
+    {
+      "address": "0x810cc4084a961173963e5fec9249203abaf31de1",
+      "name": "0x810c",
+      "rank": 21,
+      "score": 38,
+      "parts": {
+        "sharpe": 15,
+        "drawdown": 77,
+        "risk": 52,
+        "consistency": 0
+      },
+      "days": 30,
+      "sharpe": -0.79,
+      "drawdown": 13.13,
+      "winDays": 30,
+      "leverage": 0.45
+    },
+    {
+      "address": "0x9aa589355bf745db9784c8ef3c646360f11b58af",
+      "name": "0x9aa5",
+      "rank": 22,
+      "score": 28,
+      "parts": {
+        "sharpe": 8,
+        "drawdown": 35,
+        "risk": 63,
+        "consistency": 8
+      },
+      "days": 30,
+      "sharpe": -1.93,
+      "drawdown": 36,
+      "winDays": 43.3,
+      "leverage": 1.86
+    },
+    {
+      "address": "0x082e843a431aef031264dc232693dd710aedca88",
+      "name": "HYPE頭號",
+      "rank": 23,
+      "score": 27,
+      "parts": {
+        "sharpe": 42,
+        "drawdown": 4,
+        "risk": 8,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 1.8,
+      "drawdown": 64.24,
+      "winDays": 53.3,
+      "leverage": 4.62
+    },
+    {
+      "address": "0xd4c1f7e8d876c4749228d515473d36f919583d1d",
+      "name": "0xd4c1",
+      "rank": 24,
+      "score": 23,
+      "parts": {
+        "sharpe": 23,
+        "drawdown": 0,
+        "risk": 23,
+        "consistency": 62
+      },
+      "days": 30,
+      "sharpe": 0.31,
+      "drawdown": 103.85,
+      "winDays": 53.3,
+      "leverage": 4.03
+    },
+    {
+      "address": "0x7df034b39420cb594128b3428c501dae8176ceb3",
+      "name": "0x7df0",
+      "rank": 25,
+      "score": 21,
+      "parts": {
+        "sharpe": 27,
+        "drawdown": 15,
+        "risk": 21,
+        "consistency": 17
+      },
+      "days": 30,
+      "sharpe": 0.39,
+      "drawdown": 57.59,
+      "winDays": 46.7,
+      "leverage": 2.63
+    },
+    {
+      "address": "0x27c9fa86c91b84ddfa15de58c482ff662498d65d",
+      "name": "0x27c9",
+      "rank": 26,
+      "score": 14,
+      "parts": {
+        "sharpe": 19,
+        "drawdown": 8,
+        "risk": 10,
+        "consistency": 17
+      },
+      "days": 30,
+      "sharpe": 0.21,
+      "drawdown": 61.97,
+      "winDays": 46.7,
+      "leverage": 5.15
+    },
+    {
+      "address": "0x654016a8c9fcf0c4cb7ed6078aba21f7f399f7b7",
+      "name": "0x6540",
+      "rank": 27,
+      "score": 13,
+      "parts": {
+        "sharpe": 4,
+        "drawdown": 12,
+        "risk": 25,
+        "consistency": 17
+      },
+      "days": 30,
+      "sharpe": -1.97,
+      "drawdown": 60.19,
+      "winDays": 46.7,
+      "leverage": 2.82
     }
   ]
 }

@@ -252,8 +252,40 @@ final class Store {
     // ---- 資料 ----
 
     static JSONArray board(JSONObject state) {
+        return rows(state.optJSONObject("rank"));
+    }
+
+    /**
+     * 排名檔裡要顯示的人：先是 board（今天的 6 人，順序照檔案），
+     * 後面接 all 裡其餘上榜的人（照名次）。舊的排名檔沒有 all，就只有 board。
+     */
+    static JSONArray rows(JSONObject ranking) {
+        if (ranking == null) return null;
+        JSONArray board = ranking.optJSONArray("board"), all = ranking.optJSONArray("all");
+        if (board == null || all == null) return board;
+        JSONArray out = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < board.length(); i++) {
+            out.put(board.opt(i));
+            seen.add(address(board.optJSONObject(i)));
+        }
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i);
+            String a = address(e);
+            if (e != null && !a.isEmpty() && seen.add(a)) out.put(e);
+        }
+        return out;
+    }
+
+    /** 排名檔 all 裡這個地址的那一筆（評分明細）；沒有就是 null。 */
+    static JSONObject detail(JSONObject state, String address) {
         JSONObject rank = state.optJSONObject("rank");
-        return rank == null ? null : rank.optJSONArray("board");
+        JSONArray all = rank == null ? null : rank.optJSONArray("all");
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i);
+            if (e != null && address.equals(address(e))) return e;
+        }
+        return null;
     }
 
     /** board 裡有寫 address 的地址，照檔案順序、不重複。 */
@@ -312,8 +344,7 @@ final class Store {
                 s.put("addr", addrs);
                 if (any && seq > s.optLong("readSeq")) s.put("readAt", readAt).put("readSeq", seq);
                 // 排名讀到而且名單真的是空的，才是「沒東西可讀」；有項目但都缺 address 算失敗
-                boolean nothingToRead = ranking != null && ranking.optJSONArray("board") != null
-                        && ranking.optJSONArray("board").length() == 0;
+                boolean nothingToRead = ranking != null && rows(ranking) != null && rows(ranking).length() == 0;
                 if (seq > s.optLong("trySeq")) s.put("trySeq", seq).put("failed", !any && !nothingToRead);
                 return save(s);
             } catch (JSONException e) {
