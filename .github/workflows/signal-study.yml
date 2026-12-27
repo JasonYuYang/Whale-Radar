@@ -14,3 +14,7 @@ jobs:
         if: always()
       - run: python3 study/analyse.py
         if: always()
+      - run: STRICT=1 python3 study/robust.py | sed 's/ROB/STRICT-ROB/'
+        if: always()
+      - run: STRICT=1 python3 study/analyse.py | sed 's/RESULT/STRICT-RESULT/'
+        if: always()

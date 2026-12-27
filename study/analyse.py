@@ -1,4 +1,4 @@
-import bisect, glob, json, math, random, time, urllib.request
+import bisect, glob, json, math, os, random, time, urllib.request
 import numpy as np
 random.seed(7); rng = np.random.default_rng(7)
 D = [json.load(open(f)) for f in sorted(glob.glob('shard-*.json'))]
@@ -35,7 +35,7 @@ for c in coins:
     m = np.full((len(rows), T), np.nan)
     for j, r in enumerate(rows):
         h = {int(k): v for k, v in r['hours'].get(c, {}).items()}
-        capped = r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9900
+        capped = r['from'] is not None and r['from'] > start + 86400000 and (r['n'] >= 9900 or bool(os.environ.get('STRICT')))   # STRICT: every late-starting history counts as cut off
         if not h:
             m[j] = r['pos'].get(c, 0.0)      # no fills in the known period: position never changed
             if capped: m[j, (H0 + np.arange(T)) * 3600000 < r['from']] = np.nan
