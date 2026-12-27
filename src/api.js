@@ -2,7 +2,7 @@
 
 const URL_INFO = 'https://api.hyperliquid.xyz/info';
 const BUDGET = 1100;
-const LIGHT = new Set(['clearinghouseState', 'spotClearinghouseState']);
+const LIGHT = new Set(['clearinghouseState', 'spotClearinghouseState', 'perpDexs']);
 
 /** @type {{t:number, weight:number}[]} */
 let spent = [];
