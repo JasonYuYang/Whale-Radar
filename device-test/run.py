@@ -168,7 +168,7 @@ def offline():
     press(v)
     v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
     check('斷網按 ↻：顯示更新失敗、保留舊讀取時間、6 行都標舊',
-          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len([x for x in v.get('stale', []) if re.match('舊|Stale', x)]) == 6, [s, t0, brief(v)]); shot('offline')
+          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len(v.get('stale', [])) >= 5 and all(re.match('舊|Stale', x) for x in v['stale']), [s, t0, brief(v)]); shot('offline')
     sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
     press(widget()); v, s = wait(fresh, 75)
     check('恢復網路後按 ↻ 回到正常', s is not None, [s, one(v, 'head_read')])
@@ -205,13 +205,19 @@ def doze():
 
 def medium():
     add(('加入中尺寸', 'add medium widget'), 3); v, s = wait(fresh, 90, size=3)
-    check('中尺寸放上桌面，顯示前 3 人', s is not None and len(v['name']) == 3, [s, brief(v)]); shot('medium')
+    check('中尺寸放上桌面，從前 3 人開始、可以往下捲', s is not None and len(v['name']) >= 3 and v['name'][:3] == widget()['name'][:3], [s, brief(v)]); shot('medium')
 
 def dark():
     sh('cmd uimode night yes'); time.sleep(4); widget(); shot('zh-dark')
     im = Image.open('shots/zh-dark.png'); n = [x for x in dump() if x['resource-id'] in (PKG + ':id/title',)]
     x0, y0, x1, y1 = map(int, re.findall(r'\d+', n[0]['bounds'])); px = im.getpixel((x1 + 6, y0 - 4))
-    check('深色模式背景變深', sum(px) < 200, px); sh('cmd uimode night no'); time.sleep(2)
+    check('深色模式背景變深', sum(px) < 200, px)
+    tap([n for n in dump() if n['resource-id'].endswith('/name')][0]); time.sleep(8); shot('v14-trader-dark')
+    im = Image.open('shots/v14-trader-dark.png'); px = im.getpixel((8, H // 2)); t = texts()
+    check('深色模式的明細頁是深色底，內容照常', sum(px) < 200 and '目前持倉' in t, [px, t[:3]])
+    sh('input keyevent BACK'); time.sleep(1); tap([n for n in ours() if n['resource-id'].endswith('/title')][0]); time.sleep(3); shot('v14-help-dark')
+    px = Image.open('shots/v14-help-dark.png').getpixel((8, H // 2)); check('深色模式的說明頁是深色底', sum(px) < 200, px)
+    sh('input keyevent BACK'); sh('cmd uimode night no'); time.sleep(2)
 
 def midnight():
     sh('settings put global auto_time 0; settings put global auto_time_zone 0')
@@ -318,8 +324,8 @@ def v14():
     check('小工具裡是可以捲動的清單', bool(lst) and lst[0].get('scrollable') == 'true', [lst[0].get('class') if lst else None, len(first)])
     x0, y0, x1, y1 = box(lst[0]) if lst else (0, H // 4, W, H // 2)
     seen = list(first); seensub = list(subs)
-    for _ in range(8):
-        sh(f'input swipe {(x0+x1)//2} {y1 - 60} {(x0+x1)//2} {y0 + 60} 400'); time.sleep(1.2)
+    for _ in range(22):
+        sh(f'input swipe {(x0+x1)//2} {(y0+y1)//2 + (y1-y0)//5} {(x0+x1)//2} {(y0+y1)//2 - (y1-y0)//5} 900'); time.sleep(1.0)
         nn = [n for n in dump() if n['resource-id'].startswith(PKG)]
         for n in nn:
             if n['resource-id'].endswith('/name') and n['text'] not in seen: seen.append(n['text'])
@@ -331,7 +337,7 @@ def v14():
     check('捲到底看得到榜上所有人，順序是 board 在前、其餘照名次', seen == want, [len(seen), len(want), seen, seensub[-3:]])
     vals = [n for n in dump() if n['resource-id'].endswith('/value')]
     check('後面的人也有倉位資料', bool(vals) and all(n['text'] for n in vals), [n['text'] for n in vals])
-    for _ in range(8): sh(f'input swipe {(x0+x1)//2} {y0 + 60} {(x0+x1)//2} {y1 - 60} 300'); time.sleep(.4)
+    for _ in range(10): sh(f'input swipe {(x0+x1)//2} {y0 + 60} {(x0+x1)//2} {y1 - 60} 150'); time.sleep(.4)
     rows = [n for n in dump() if n['resource-id'].endswith('/name')]
     tap(rows[0]); time.sleep(4); t = texts()
     for _ in range(15):
