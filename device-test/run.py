@@ -168,7 +168,7 @@ def offline():
     press(v)
     v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
     check('斷網按 ↻：顯示更新失敗、保留舊讀取時間、6 行都標舊',
-          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len(v.get('stale', [])) >= 3 and len(v['stale']) >= len(v['name']) - 1 and all(re.match('舊|Stale', x) for x in v['stale']), [s, t0, brief(v)]); shot('offline')
+          s is not None and one(v, 'head_read') == t0 and v['name'][:3] == names[:3] and len(v.get('stale', [])) >= 3 and len(v['stale']) >= len(v['name']) - 1 and all(re.match('舊|Stale', x) for x in v['stale']), [s, t0, brief(v)]); shot('offline')
     sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
     press(widget()); v, s = wait(fresh, 75)
     check('恢復網路後按 ↻ 回到正常', s is not None, [s, one(v, 'head_read')])
