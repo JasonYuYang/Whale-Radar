@@ -153,7 +153,7 @@ try { let x; try { x = await slow(viaWorker()); } catch { x = await direct(); } 
   $('age').classList.toggle('warn', bad);
   $('stale').textContent = bad ? `${NO}。下面是 ${iso(info.T)} ${hh}:00（UTC）當時的紀錄，不是現在的建議。` : '';
   const rc = lv && lv.record, pcs = x => sg(x * 100) + '%', miss = rc && rc.missed.length ? `缺 ${rc.missed.length} 天沒有在當時寫下：${rc.missed.join('、')}。` : '';
-  $('rec').textContent = !lv ? '' : rc.last ? `公開紀錄第 ${rc.last.day} 天：照規則 ${pcs(rc.last.rule)}，隨機選人 ${pcs(rc.last.random)}，BTC ${pcs(rc.last.btc)}。目前不能證明有效。這是模擬績效，不是實際交易。${miss}每天的檔案有 GitHub 的時間證明，只能證明是什麼時候寫的，不能證明內容正確。`
+  $('rec').textContent = !lv ? '' : rc.test ? '這是測試資料，不是公開紀錄。' : rc.last ? `公開紀錄第 ${rc.last.day} 天：照規則 ${pcs(rc.last.rule)}，隨機選人 ${pcs(rc.last.random)}，BTC ${pcs(rc.last.btc)}。目前不能證明有效。這是模擬績效，不是實際交易。${miss}每天的檔案有 GitHub 的時間證明，只能證明是什麼時候寫的，不能證明內容正確。`
     : rc.start === null ? '公開紀錄還沒開始。第 1 天是每小時更新第一次在 main 正常執行之後的第一個 14:00（UTC）；在那之前補回來的資料算事後補算，不列入。' : `公開紀錄從 ${iso(rc.start)} 14:00（UTC）起算，第 1 天還沒結束。${miss}這是模擬績效，不是實際交易。`; $('cap').oninput = () => last && show();
   $('ad').onchange = $('ah').onchange = () => advise(idx($('ad').value, $('ah').value)); $('latest').onclick = () => advise(info.T); $('crash').onclick = () => advise(info.crash);
   const ro = new ResizeObserver(draw); ro.observe($('chart')); if (readHash()) go(); else preset(0); advise(info.T);
