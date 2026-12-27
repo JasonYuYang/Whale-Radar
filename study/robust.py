@@ -58,3 +58,10 @@ for _ in range(5000):
     st = rng.integers(0, nb, nb // L + 1); bs.append(np.concatenate([x[(s + np.arange(L)) % nb] for s in st])[:nb].mean())
 pr('daily excess over random, bp: mean, 95% block interval', rd([x.mean() * 1e4, *np.percentile(np.array(bs) * 1e4, [2.5, 97.5])]))
 pr('return without best 1/3/5 days', rd([(np.prod(1 + np.sort(dA)[:-k]) - 1) * 100 for k in (1, 3, 5)]))
+day = lambda r: np.cumprod(1 + r)[23::24]
+C = np.array([day(r) for r in RR]); s0 = 14 * 24 + 1; n = C.shape[1]
+b = O['BTC'][s0:]; mk = MK[s0:]
+pr('curve', {'A': [round(float(x) * 100, 1) for x in day(base_r)], 'p5': rd(np.percentile(C, 5, 0) * 100), 'p50': rd(np.percentile(C, 50, 0) * 100), 'p95': rd(np.percentile(C, 95, 0) * 100), 'BTC': rd(b[24::24][:n] / b[0] * 100), 'start_ms': int((H0 + s0) * 3600000)})
+dd = lambda r: (np.cumprod(1 + r) / np.maximum.accumulate(np.maximum(np.cumprod(1 + r), 1)) - 1).min() * 100
+pr('mdd A / random median', rd([dd(base_r), np.median([dd(r) for r in RR])]))
+print('SETUP', N, 'accounts', int(known.all(1).sum()), 'fully known', len(elig), 'eligible at start')

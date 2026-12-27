@@ -10,5 +10,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { pattern: 'shard-*', merge-multiple: true, run-id: 52101595824, github-token: '${{ github.token }}' }
       - run: pip install -q numpy
-      - run: python3 study/analyse.py
+      - run: python3 study/robust.py
+      - run: python3 study/simulate.py
         if: always()
