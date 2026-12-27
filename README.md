@@ -46,7 +46,8 @@ GitHub Actions 每天早上約 8:30 執行 [`update-data`](.github/workflows/upd
 - 資料固定在 2026-10-28 至 2026-12-27 12:00 UTC，288 個帳戶、12 檔幣，還不會自動更新。
 - 結論：46 天賺 18.3%，但 7 項能判定的檢查全部沒通過；沒有任何訊號達到建議開倉的門檻。
 - `node backtest/test.mjs` 核對網頁引擎和 [`study/`](study/) 的研究結果一致，並檢查沒有用到未來資料。`study/` 需要原始成交資料，平常不必執行。
-- 接到每小時更新、首頁和小工具的規格在 [`prompts/live-suggestions.md`](prompts/live-suggestions.md)。
+- 回測用的是另一套規則和另一份名單，成績不代表首頁或小工具上的 6 人。
+- 統一名單、每小時更新、公開紀錄和小工具 1.7 的規格在 [`prompts/live-suggestions.md`](prompts/live-suggestions.md)。
 
 ## 限制
 
