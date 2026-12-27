@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
         // 說明：這是什麼、每個數字的意思、怎麼用
         section(box, R.string.help_title, R.string.help_what);
         section(box, R.string.help_legend_title, R.string.help_legend);
+        section(box, R.string.help_flags_title, R.string.help_flags);
         section(box, R.string.help_use_title, R.string.help_use);
         TextView note = new TextView(this);
         note.setTextSize(12);

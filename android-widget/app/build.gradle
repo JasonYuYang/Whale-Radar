@@ -10,8 +10,8 @@ android {
         applicationId 'tw.whaleradar.widget'
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.5'
         // 測試時可以用 -PrankingUrl=… 指到別的分支的排名檔；正式版一律讀 main
         buildConfigField 'String', 'RANKING_URL', "\"${project.findProperty('rankingUrl') ?: 'https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/main/ranking.json'}\""
     }

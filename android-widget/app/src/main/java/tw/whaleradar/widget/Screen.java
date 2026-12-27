@@ -27,6 +27,8 @@ final class Screen {
         /** 名字；下面一行是名次和分數；資料是舊的時候再多一行。 */
         String address = "";
         String name, sub, stale = "";
+        /** 跟單前要知道的警示，例如「對沖 95% · 逆勢加倉」；沒有就是空字串。 */
+        String tag = "";
         /** 分數本身，給擠的時候併行用；併行之後 sub 整行用「舊」的顏色。 */
         String score;
         boolean subStale;
@@ -51,6 +53,8 @@ final class Screen {
     boolean rankDateRed;
     /** 沒有任何一行可顯示時，中間的那句話。 */
     String message = "";
+    /** 榜上的人是不是同一個方向；排名檔沒有這項資料就是空字串。 */
+    String consensus = "";
     final List<Row> rows = new ArrayList<>();
 
     static Screen of(JSONObject s, long now, int maxRows, boolean busy, ZoneId zone, Words w) {
@@ -76,6 +80,7 @@ final class Screen {
             v.rankRest = str(rank, "ranked") + "/" + str(rank, "total");
         }
 
+        v.consensus = Notes.consensus(rank, w);
         JSONArray board = Store.board(s);
         JSONObject addrs = s.optJSONObject("addr");
         for (int i = 0; board != null && i < board.length() && v.rows.size() < maxRows; i++) {
@@ -84,6 +89,8 @@ final class Screen {
             String address = Store.address(e);
             Row r = row(e, address.isEmpty(), addrs == null ? null : addrs.optJSONObject(address), zone, w);
             r.address = address;
+            JSONObject d = Store.detail(s, address);
+            r.tag = Notes.tag(d == null ? null : d.optJSONObject("info"), w);
             v.rows.add(r);
         }
         if (v.rows.isEmpty()) {

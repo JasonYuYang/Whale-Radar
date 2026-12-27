@@ -9,7 +9,7 @@ on:
         type: boolean
   push:
     branches: [main]
-    paths: [scripts/update-*.js, src/core.js, .github/workflows/update-data.yml]
+    paths: [scripts/update-*.js, src/core.js, src/insights.js, .github/workflows/update-data.yml]
 
 permissions:
   contents: write
