@@ -67,8 +67,8 @@ final class Notes {
         int adds = info.optInt("adds"), losing = info.optInt("addsLosing");
         if (adds >= MIN_ADDS && losing >= adds * LOSING_ADDS) {
             out.add(new Note(zh ? "逆勢加倉" : "Averages down",
-                    zh ? "近 30 天加倉 " + adds + " 次，其中 " + losing + " 次是在比均價更差的位置加（攤平）。行情不回頭時這種做法虧得最快。"
-                            : "Added to positions " + adds + " times in 30 days, " + losing + " of them at a worse price than his average entry."));
+                    zh ? "近 30 天有 " + adds + " 張加倉的單，其中 " + losing + " 張下在比均價更差的位置（攤平）。行情不回頭時這種做法虧得最快。"
+                            : "Placed " + adds + " adding orders in 30 days, " + losing + " of them at a worse price than his average entry."));
         }
         if (!info.isNull("allTimePnl") && info.optDouble("allTimePnl") < 0) {
             out.add(new Note(zh ? "歷史總虧" : "All-time loss",
@@ -138,7 +138,7 @@ final class Notes {
         if (!info.isNull("fillsFrom")) {
             String from = w.md(info.optLong("fillsFrom"), zone);
             out.add(info.optBoolean("fillsCapped")
-                    ? (zh ? "成交太多，交易風格只算到 " + from + " 之前的 8,000 筆，數字不完整" : "Too many fills: style covers only the first 8,000 from " + from)
+                    ? (zh ? "成交太多，交易風格只算了 " + from + " 起的前 8,000 筆，較近的沒算到，數字不完整" : "Too many fills: style covers only the first 8,000 since " + from + ", the most recent are missing")
                     : (zh ? "交易風格依據 " + from + " 起的成交，不含 TWAP" : "Style is based on fills since " + from + ", TWAP excluded"));
         }
         return out;
@@ -151,6 +151,9 @@ final class Notes {
         boolean zh = w.zh();
         int size = c.optInt("size"), l = c.optInt("long"), s = c.optInt("short"), n = c.optInt("coinCount");
         String out = zh ? "榜上 " + size + " 人：" + s + " 人淨做空、" + l + " 人淨做多" : "Board of " + size + ": " + s + " net short, " + l + " net long";
+        // 現貨把合約抵銷掉、或沒有倉位的人，兩邊都不算
+        int flat = size - l - s;
+        if (flat > 0) out += zh ? "、" + flat + " 人沒有淨方向" : ", " + flat + " flat or hedged";
         if (n >= 2 && !c.isNull("coin")) {
             String what = w.side(c.optBoolean("coinLong")) + " " + c.optString("coin");
             out += zh ? " · " + n + " 人最大倉是" + what : " · " + n + " have " + what + " on top";

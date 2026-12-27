@@ -41,6 +41,8 @@ export async function gather(user, now) {
     const got = await maybe(() => info({ type: 'userFillsByTime', user, startTime: start, aggregateByTime: true }));
     if (!Array.isArray(got)) { fills = null; break; }
     for (const f of got) if (!seen.has(f.tid)) { seen.add(f.tid); fills.push(f); }
+    // tripsOf needs oldest first; the API answers that way, but do not depend on it
+    fills.sort((a, b) => Number(a.time) - Number(b.time));
     const last = got.reduce((m, f) => Math.max(m, Number(f.time)), from);
     if (got.length < FILL_PAGE || last === from) break;
     from = last;
@@ -67,6 +69,8 @@ export async function gather(user, now) {
 /** @param {import('../src/pool.js').PoolList} list @param {string[]} incumbents @param {number} now @param {Record<string, {d:string, r:number}[]>} [past] @returns {Promise<Ranking>} */
 export async function buildRankingWithInsights(list, incumbents, now, past = {}) {
   const ranking = await buildRanking(list, incumbents, now);
+  // The ranking itself must be written even if this extra part breaks.
+  try {
   const gathered = await settle(ranking.all.map((e) => e.address), (a) => gather(a, now));
   const hist = history(past, ranking.all, now);
   /** @type {{rank:number, sizes:Record<string, number>}[]} */
@@ -82,6 +86,9 @@ export async function buildRankingWithInsights(list, incumbents, now, past = {})
   const onBoard = ranking.board.map((b) => ranking.all.find((e) => e.address === b.address)?.info).filter((x) => x != null);
   ranking.consensus = onBoard.length ? consensusOf(onBoard) : null;
   ranking.history = hist;
+  } catch (e) {
+    console.error('insights failed, ranking kept without them:', e);
+  }
   return ranking;
 }
 

@@ -73,6 +73,8 @@ public class NotesTest {
         JSONObject rank = info("\"consensus\":{\"size\":6,\"long\":1,\"short\":5,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":3}");
         assertEquals("榜上 6 人：5 人淨做空、1 人淨做多 · 3 人最大倉是做空 BTC", Notes.consensus(rank, Words.ZH));
         assertEquals("Board of 6: 5 net short, 1 net long · 3 have Short BTC on top", Notes.consensus(rank, Words.EN));
+        assertEquals("榜上 6 人：5 人淨做空、0 人淨做多、1 人沒有淨方向 · 3 人最大倉是做空 BTC",
+                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":0,\"short\":5,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":3}"), Words.ZH));
         // 只有一個人做的幣不算共識
         assertEquals("榜上 6 人：3 人淨做空、3 人淨做多",
                 Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":3,\"short\":3,\"coin\":\"BTC\",\"coinLong\":true,\"coinCount\":1}"), Words.ZH));

@@ -18,6 +18,7 @@ import { DAY } from './core.js';
  */
 
 const EPS = 1e-9;
+const LIQUIDATION_WINDOW = 10 * 60_000;
 export const MIN_TRIPS = 20; // fewer round trips than this: no win rate, it would look more solid than it is
 const WRAPPED = /** @type {Record<string,string>} */ ({ UBTC: 'BTC', UETH: 'ETH', USOL: 'SOL' });
 
@@ -40,12 +41,14 @@ const median = (xs) => {
  * @param {any[]} fills oldest first @param {string} user
  */
 export function tripsOf(fills, user) {
-  /** @type {Map<string, {open:number, pnl:number, avg:number, size:number, known:boolean}>} */
+  /** @type {Map<string, {open:number, pnl:number, avg:number, size:number, known:boolean, orders:Set<unknown>}>} */
   const book = new Map();
   /** @type {{coin:string, hours:number, pnl:number}[]} */
   const trips = [];
   const seen = new Set();
-  let unpaired = 0, adds = 0, addsLosing = 0, liquidations = 0, longNtl = 0, shortNtl = 0;
+  let unpaired = 0, adds = 0, addsLosing = 0, longNtl = 0, shortNtl = 0;
+  /** One liquidation closes several coins in several fills: count the event, not the fills. @type {Set<number>} */
+  const liquidated = new Set();
   /** @type {Map<string, number>} */
   const volume = new Map();
   for (const f of fills) {
@@ -56,21 +59,24 @@ export function tripsOf(fills, user) {
     const dir = String(f.dir ?? '');
     if (!/Long|Short/.test(dir)) continue; // spot buys and sells are not trades to copy
     volume.set(coin, (volume.get(coin) ?? 0) + px * sz);
-    if (String(f.liquidation?.liquidatedUser ?? '').toLowerCase() === user.toLowerCase()) liquidations++;
+    if (String(f.liquidation?.liquidatedUser ?? '').toLowerCase() === user.toLowerCase()) liquidated.add(Math.floor(t / LIQUIDATION_WINDOW));
     let cur = book.get(coin);
     if (!seen.has(coin)) {
       seen.add(coin);
-      if (Math.abs(start) > EPS) { unpaired++; cur = { open: t, pnl: 0, avg: 0, size: start, known: false }; book.set(coin, cur); }
+      if (Math.abs(start) > EPS) { unpaired++; cur = { open: t, pnl: 0, avg: 0, size: start, known: false, orders: new Set() }; book.set(coin, cur); }
     }
-    if (!cur || Math.abs(start) <= EPS) { cur = { open: t, pnl: 0, avg: px, size: 0, known: true }; book.set(coin, cur); }
+    if (!cur || Math.abs(start) <= EPS) { cur = { open: t, pnl: 0, avg: px, size: 0, known: true, orders: new Set([f.oid ?? f.tid]) }; book.set(coin, cur); }
     const opening = Math.abs(after) > Math.abs(start) + EPS && Math.sign(after) === Math.sign(start || after);
     if (opening) {
       if (after > 0) longNtl += px * sz; else shortNtl += px * sz;
-      if (cur.known && Math.abs(start) > EPS) {
+      // One order fills in many pieces. An add is a new order that makes the position bigger,
+      // judged by the price of its first fill against the average entry before it.
+      if (cur.known && Math.abs(start) > EPS && !cur.orders.has(f.oid ?? f.tid)) {
         adds++;
         // adding at a worse price than the average entry: buying lower on a long, selling higher on a short
         if ((start > 0 && px < cur.avg) || (start < 0 && px > cur.avg)) addsLosing++;
       }
+      cur.orders.add(f.oid ?? f.tid);
       if (cur.known) cur.avg = (cur.avg * Math.abs(start) + px * sz) / Math.abs(after);
     }
     cur.pnl += n(f.closedPnl ?? 0) - n(f.fee ?? 0);
@@ -79,11 +85,11 @@ export function tripsOf(fills, user) {
       if (cur.known) trips.push({ coin, hours: (t - cur.open) / 36e5, pnl: cur.pnl });
       book.delete(coin);
       // a flip opens the next trip with what is left
-      if (Math.abs(after) > EPS) book.set(coin, { open: t, pnl: 0, avg: px, size: after, known: true });
+      if (Math.abs(after) > EPS) book.set(coin, { open: t, pnl: 0, avg: px, size: after, known: true, orders: new Set([f.oid ?? f.tid]) });
     }
   }
   const coins = [...volume.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
-  return { trips, unpaired, adds, addsLosing, liquidations, coins, longShare: longNtl + shortNtl > 0 ? longNtl / (longNtl + shortNtl) : null };
+  return { trips, unpaired, adds, addsLosing, liquidations: liquidated.size, coins, longShare: longNtl + shortNtl > 0 ? longNtl / (longNtl + shortNtl) : null };
 }
 
 /**
@@ -101,7 +107,9 @@ export function insightOf(a) {
     const coin = WRAPPED[b.coin] ?? String(b.coin);
     held[coin] = (held[coin] ?? 0) + n(b.total);
   }
-  const hedged = top ? Math.max(0, Math.min(1, ((held[top.coin] ?? 0) * -Math.sign(top.size)) / Math.abs(top.size))) : 0;
+  /** Share of a position offset by spot of the same coin held in this address. Only shorts can be. */
+  const offset = (/** @type {Position} */ p) => Math.max(0, Math.min(1, ((held[p.coin] ?? 0) * -Math.sign(p.size)) / Math.abs(p.size)));
+  const hedged = top ? offset(top) : 0;
   const t = a.fills ? tripsOf(a.fills, a.address) : null;
   const wins = t ? t.trips.filter((x) => x.pnl > 0) : [];
   const losses = t ? t.trips.filter((x) => x.pnl < 0) : [];
@@ -112,7 +120,7 @@ export function insightOf(a) {
   return {
     equity: a.equity === null ? null : Math.round(a.equity),
     allTimePnl: a.allTimePnl === null ? null : Math.round(a.allTimePnl),
-    net: Math.round(all.reduce((s, p) => s + signed(p), 0)),
+    net: Math.round(all.reduce((s, p) => s + signed(p) * (1 - offset(p)), 0)),
     gross: Math.round(all.reduce((s, p) => s + p.value, 0)),
     upnlPct: a.equity && a.equity > 0 ? round((upnl / a.equity) * 100, 1) : null,
     top: top && { coin: top.coin, long: top.size > 0, value: Math.round(top.value), entry: a.entries[top.coin] ?? 0, hedgedPct: Math.round(hedged * 100) },

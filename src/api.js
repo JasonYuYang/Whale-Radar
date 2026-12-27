@@ -30,7 +30,10 @@ export async function info(body) {
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const data = await res.json();
+  // Fill lists cost one more unit per 20 items returned; book it so the next calls wait if needed.
+  if (body.type === 'userFillsByTime' && Array.isArray(data)) spent.push({ t: Date.now(), weight: Math.ceil(data.length / 20) });
+  return data;
 }
 
 /** Run jobs a few at a time and keep each outcome. @template T,R @param {T[]} items @param {(x:T)=>Promise<R>} fn @returns {Promise<PromiseSettledResult<R>[]>} */
