@@ -10,7 +10,6 @@ jobs:
         with: { pattern: 'shard-*', merge-multiple: true, run-id: 52105306819, github-token: '${{ github.token }}' }
       - run: pip install -q numpy
       - run: python3 study/export.py
-      - run: python3 study/robust.py | head -12
       - run: |
           rm -f shard-*.json
           git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
