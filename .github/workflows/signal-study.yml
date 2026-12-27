@@ -1,13 +1,15 @@
 name: signal-study
 on: { push: { branches: [claude/signal-study] } }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
-  collect:
+  analyse:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy: { matrix: { shard: [0,1,2,3,4,5,6,7,8,9] } }
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: python3 study/collect.py ${{ matrix.shard }} 10
-      - uses: actions/upload-artifact@v4
-        with: { name: 'shard-${{ matrix.shard }}', path: 'shard-*.json' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'shard-*', merge-multiple: true, run-id: 52101595824, github-token: '${{ github.token }}' }
+      - run: pip install -q numpy
+      - run: python3 study/simulate.py
+      - run: python3 study/analyse.py
+        if: always()

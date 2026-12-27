@@ -36,6 +36,7 @@ active = lambda i: known[:, i - S0:i].all(1) & (np.abs(W[:, i - S0:i]).sum(2) > 
 def score(i):
     d = ar[:, i - S0:i].reshape(N, 14, 24).sum(2); s = d.mean(1) / (d.std(1, ddof=1) + 1e-9); s[~active(i)] = -np.inf; return s
 SC = {i: score(i) for i in DAYS}
+MK = np.mean([O[c] / O[c][S0] for c in coins if np.isfinite(O[c][S0])], 0)      # equal-weight market
 def run(pick, sign=1, label='', detail=True):
     """pick(i, held) -> account indices, called once a day at hour i. Orders fill one hour later."""
     e = 1.0; w = np.zeros(K); held = []; curve = []; turn = cost = fund = 0; swaps = 0
@@ -53,7 +54,8 @@ def run(pick, sign=1, label='', detail=True):
         pending = target; curve.append(e)
     curve = np.array(curve); d = curve[23::24]; dr = np.diff(np.log(np.maximum(np.append([1.0], d), 1e-9)))
     dd = (curve / np.maximum.accumulate(np.maximum(curve, 1)) - 1).min()
-    o = {'s': label, 'ret': round((e - 1) * 100, 1), 'mdd': round(dd * 100, 1), 'sharpe': round(dr.mean() / (dr.std(ddof=1) + 1e-9) * 365 ** .5, 2), 'turnover_x': round(turn, 1), 'cost_pct': round(cost * 100, 1), 'funding_pct': round(fund * 100, 1), 'swaps': swaps, 'curve': [round(x, 4) for x in d]}
+    mk = np.array([MK[S0 + 24 * (k + 1)] / MK[S0 + 24 * k] - 1 for k in range(len(d))]); r1 = np.exp(dr) - 1; beta = np.cov(r1, mk)[0, 1] / mk.var(ddof=1)
+    o = {'s': label, 'ret': round((e - 1) * 100, 1), 'mdd': round(dd * 100, 1), 'sharpe': round(dr.mean() / (dr.std(ddof=1) + 1e-9) * 365 ** .5, 2), 'turnover_x': round(turn, 1), 'cost_pct': round(cost * 100, 1), 'funding_pct': round(fund * 100, 1), 'swaps': swaps, 'beta': round(float(beta), 2), 'ret_ex_market_pct': round(float((r1 - beta * mk).sum() * 100), 1), 'curve': [round(x, 4) for x in d]}
     if detail: print('SIM', json.dumps(o, ensure_ascii=False), flush=True)
     return o
 def top(n, keep, every=1):
@@ -78,4 +80,3 @@ q = np.array([r['ret'] for r in rs]); m = np.array([r['mdd'] for r in rs])
 print('RANDOM', json.dumps({'ret_pct': {str(k): round(float(np.percentile(q, k)), 1) for k in (5, 25, 50, 75, 95)}, 'mdd_median': round(float(np.median(m)), 1), 'share_beaten_by_A': round(float((q < A['ret']).mean() * 100)), 'share_beaten_by_A7': round(float((q < A7['ret']).mean() * 100)), 'share_profitable': round(float((q > 0).mean() * 100))}))
 for name, cs in [('BTC', ['BTC']), ('12檔平均', coins)]:
     x = np.mean([np.nan_to_num(O[c][S0:T] / O[c][S0:T][np.isfinite(O[c][S0:T])][0], nan=1) for c in cs], 0); print('HOLD', name, round((x[-1] - 1) * 100, 1), 'mdd', round((x / np.maximum.accumulate(x) - 1).min() * 100, 1), json.dumps([round(v, 4) for v in x[24::24]]))
-# delay sensitivity of A: cost of being late, and gross of costs
