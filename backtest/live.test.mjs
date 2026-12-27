@@ -30,8 +30,10 @@ function asLive(from) { const out = [], EQ = 5e6, last = d.keep.map(() => null),
 const Mc = cutModel(CUT); assert.equal(Mc.T, CUT); const back = E.extend(Mc, asLive(CUT));
 assert.equal(back.T, T); assert.equal(back.liveHours, 100); assert.equal(back.fixedT, CUT);
 let worst = 0; for (let j = 0; j < M.A; j++) for (let i = 0; i < T; i++) { assert.equal(back.known[j * T + i], M.known[j * T + i], `known ${j} ${i}`); for (let k = 0; k < K; k++) worst = Math.max(worst, Math.abs(back.W[(j * T + i) * K + k] - M.W[(j * T + i) * K + k])); }
-assert(worst < 1e-6, 'weights differ by ' + worst); assert.deepEqual([...back.R], [...M.R]); assert.deepEqual([...back.F], [...M.F]);
-for (let j = 0; j < M.A; j++) for (let i = 0; i < T; i++) assert(Math.abs(back.ar[j * T + i] - M.ar[j * T + i]) < 1e-9);
+assert(worst < 1e-6, 'weights differ by ' + worst); assert.deepEqual([...back.R.subarray(0, (T - 1) * K)], [...M.R.subarray(0, (T - 1) * K)]); assert.deepEqual([...back.F.subarray(0, (T - 1) * K)], [...M.F.subarray(0, (T - 1) * K)]);
+for (let j = 0; j < M.A; j++) for (let i = 0; i < T - 1; i++) assert(Math.abs(back.ar[j * T + i] - M.ar[j * T + i]) < 1e-9);
+// The snapshot counts its own last hour as zero. An hour read live has its closing price, so its return is real and the selection at its end sees it.
+for (let k = 0; k < K; k++) { assert.equal(M.R[(T - 1) * K + k], 0); if (d.price[k][T - 1] && d.price[k][T]) assert.equal(back.R[(T - 1) * K + k], d.price[k][T] / d.price[k][T - 1] - 1); }
 for (let j = M.A; j < back.A; j++) for (let i = 0; i < T; i++) assert.equal(back.known[j * T + i], 0);          // the 14 accounts never known in the snapshot stay unknown
 const p0 = { from: rule.from, to: T }, a = E.run(M, p0), b = E.run(back, p0);
 assert.deepEqual(b.log, a.log); assert.equal(b.rets.length, a.rets.length); a.rets.forEach((x, i) => assert(Math.abs(x - b.rets[i]) < 1e-12, 'return at ' + i));
@@ -54,13 +56,13 @@ for (let r = 0; r < N; r++) { const pos = d.coins.map((_, k) => (r + k) % 4 === 
   world.fills.push(out); world.equity.push(Array.from({ length: 12 }, (_, i) => [(base - 30 + i * 9) * H + 1234, String(r === 3 ? 5000 : 2e6 + r * 1e4 + i * 777)]));
 }
 const posAt = (r, t) => { const p = world.start[r].slice(); for (const x of world.fills[r]) if (x.time <= t && d.coins.includes(x.coin)) p[d.coins.indexOf(x.coin)] = +(+x.startPosition + (x.side === 'B' ? 1 : -1) * +x.sz).toFixed(10); return p; };
-function exchange(clock, fail = () => false) { const calls = { fills: 0, state: 0, portfolio: 0 }, row = u => small.accounts.indexOf(u), check = (what, u) => { if (fail(what, row(u))) throw Error('HTTP 503'); };
+function exchange(clock, fail = () => false, moved = null) { const calls = { fills: 0, state: 0, portfolio: 0 }, row = u => small.accounts.indexOf(u), check = (what, u) => { if (fail(what, row(u))) throw Error('HTTP 503'); };
   return { calls, fills: async (u, from, to) => { calls.fills++; check('fills', u); return world.fills[row(u)].filter(x => x.time <= clock.now).slice(-10000).filter(x => x.time >= from && x.time <= to).slice(0, 2000); },   // only the latest 10,000 fills, 2,000 a page
-    state: async u => { calls.state++; check('state', u); return { assetPositions: posAt(row(u), clock.now).map((szi, k) => ({ position: { coin: d.coins[k], szi: String(szi) } })).filter(p => +p.position.szi) }; },
+    state: async u => { calls.state++; check('state', u); return { assetPositions: posAt(row(u), clock.now).map((v, k) => moved && moved.r === row(u) && moved.k === k && clock.now >= moved.at ? v + moved.by : v).map((szi, k) => ({ position: { coin: d.coins[k], szi: String(szi) } })).filter(p => +p.position.szi) }; },
     portfolio: async u => { calls.portfolio++; check('portfolio', u); return [['day', {}], ['month', { accountValueHistory: world.equity[row(u)].filter(x => x[0] <= clock.now).concat([[clock.now, '1']]) }]]; },
     candles: async (c, from, to) => world.candles[d.coins.indexOf(c)].filter(x => x.t >= from && x.t <= Math.min(to, clock.now)), funding: async (c, from) => world.funding[d.coins.indexOf(c)].filter(x => x.time >= from && x.time <= clock.now) }; }
 // run the job at seven minutes past each listed hour
-async function play(times, fail) { const clock = { now: 0 }, api = exchange(clock, fail), hours = []; let state = null, seam = null, stats = [];
+async function play(times, fail, moved) { const clock = { now: 0 }, api = exchange(clock, fail, moved), hours = []; let state = null, seam = null, stats = [];
   for (const h of times) { clock.now = (base + h) * H + 7 * 60e3; let more = true; while (more) { const out = await L.collect({ api, data: small, state, now: clock.now, maxHours: 4, maxPages: 2 }); state = out.state; seam ||= out.seam; hours.push(...out.hours); stats.push(out.stats); more = out.stats.more; } }
   return { hours, seam, state, stats, api }; }
 const every = Array.from({ length: SPAN }, (_, i) => i + 1), one = await play(every);
@@ -91,6 +93,11 @@ console.log('more fills than the exchange keeps: unknown instead of guessed');
 // 5. running again for the same hour writes nothing
 const clock = { now: (base + SPAN) * H + 20 * 60e3 }, again = await L.collect({ api: exchange(clock), data: small, state: one.state, now: clock.now });
 assert.equal(again.hours.length, 0); assert.deepEqual(again.state, one.state); console.log('same hour again: nothing written');
+// holdings that change with no fill (a TWAP order): the fills no longer add up to what the exchange reports, so the hour is unknown, not the old size
+{ const r = 6, k = 2, by = 4, tw = await play(every.slice(0, 14), undefined, { r, k, by, at: (base + 10) * H + 30 * 60e3 }); assert.equal(world.fills[r].filter(x => d.coins.includes(x.coin)).length, 0);
+  assert.deepEqual(tw.hours.map(x => x.miss.includes(r)), tw.hours.map(x => x.h === base + 10), 'unknown for the hour it moved in, known before and after');
+  assert.equal(tw.stats.reduce((a, x) => a + x.off, 0), 1); const p = replayed(tw, r); assert.equal(p[9][k], world.start[r][k]); assert.equal(p[13][k], world.start[r][k] + by); assert.equal(tw.state.pos[r][k], world.start[r][k] + by); }
+console.log('holdings changed without a fill: that hour is unknown, then read again from the exchange');
 // 6. failed reads are unknown for that hour, then pick up again
 const clock2 = { now: 0 }, api2 = exchange(clock2, (what, r) => r === 11 && what !== 'portfolio' && clock2.fail); let st2 = null, seam2 = null; const h2 = [];
 for (const i of every.slice(0, 12)) { clock2.now = (base + i) * H + 7 * 60e3; clock2.fail = i >= 5 && i <= 7; const o = await L.collect({ api: api2, data: small, state: st2, now: clock2.now }); st2 = o.state; seam2 ||= o.seam; h2.push(...o.hours); }
@@ -108,6 +115,10 @@ assert.equal(L.status(null, rule, now0).ok, false);
 const Mx = E.extend(M, [one.seam, ...one.hours]);
 assert.equal(Mx.T, T + SPAN); assert.equal(Mx.fixedT, T); assert.equal(Mx.base.size, 172);
 assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale events only from accounts known at the snapshot');
+// the list published right at a selection hour is the one the rule holds from then on, as seen an hour or a day later
+{ const sel = T + 1 + (((rule.from - T - 1) % 24) + 24) % 24, Ms = E.extend(M, [one.seam, ...one.hours.slice(0, sel - T)]), at = L.listNow(Ms, E, rule), later = E.run(Mx, { from: rule.from, to: Mx.T }).log.find(x => x.i === sel);
+  assert.equal(Ms.T, sel); assert.equal(at.selectedAt, d.h0 + sel); assert(later, 'the longer run selects at the same hour');
+  assert.deepEqual(at.rows.filter(x => x.held).map(x => x.a), later.held.map(j => Mx.d.accounts[Mx.d.keep[j]])); }
 const list = L.listNow(Mx, E, rule); assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));

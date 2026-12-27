@@ -23,9 +23,12 @@ export function load(d, bytes) {
 }
 function finish(d, A, known, W) {
   const K = d.coins.length, T = d.T, R = new Float64Array(T * K), F = new Float64Array(T * K);
+  // The fixed snapshot has no funding for its last hour, so that hour counts as zero. An hour read live comes with its closing price and funding,
+  // and the selection made at its end must see its real return: otherwise the list published then could differ from the one the rule holds.
+  const end = d.fixedT && T > d.fixedT ? T : T - 1;
   for (let k = 0; k < K; k++) for (let i = 0; i < T; i++) {
     const a = d.price[k][i], b = d.price[k][i + 1];
-    R[i * K + k] = i < T - 1 && a && b ? b / a - 1 : 0; F[i * K + k] = i < T - 1 ? d.funding[k][i + 1] : 0;
+    R[i * K + k] = i < end && a && b ? b / a - 1 : 0; F[i * K + k] = i < end ? d.funding[k][i + 1] : 0;
   }
   const ar = new Float64Array(A * T), on = new Uint8Array(A * T);       // hourly return and "has a position" per account
   for (let j = 0; j < A; j++) for (let i = 0; i < T; i++) {

@@ -35,11 +35,9 @@ jobs:
             git fetch --depth 1 origin "+refs/heads/$DATA_BRANCH:refs/remotes/origin/$DATA_BRANCH"
             git worktree add live-data "origin/$DATA_BRANCH"
             git -C live-data switch -C "$DATA_BRANCH"
-            git -C live-data rev-parse HEAD > before.txt
           else
             git worktree add --detach live-data
             git -C live-data switch --orphan "$DATA_BRANCH"
-            : > before.txt
           fi
       - name: Read the hours that ended
         # The first run has days to catch up. It works in batches and pushes after each, so a cancelled run loses at most one batch.
@@ -53,16 +51,21 @@ jobs:
           }
           for round in $(seq 1 60); do
             node scripts/update-live.js --out live-data --minutes 20 ${{ github.ref == 'refs/heads/main' && '--official' || '--record-from 1417' }} | tee run.log
+            cat run.log >> all.log
             push
-            grep -q '"more":true' run.log || break
+            grep '^SUMMARY' run.log | grep -q '"more":true' || break
           done
-          grep -E '^(SUMMARY|VERIFY)' run.log >> "$GITHUB_STEP_SUMMARY"
-      - name: List the record days written in this run
+          grep -E '^(SUMMARY|VERIFY)' all.log >> "$GITHUB_STEP_SUMMARY"
+      - name: List the record days that have no proof of time yet
         id: rec
+        # Asked of the newest days every run, not only of the files this run added: a day whose proof failed once gets it on the next run.
         run: |
           cd live-data
-          if [ -s ../before.txt ]; then new=$(git diff --name-only --diff-filter=A "$(cat ../before.txt)" HEAD -- record); else new=$(git ls-files record); fi
-          echo "files=$(echo "$new" | grep . | sed 's#^#live-data/#' | paste -sd, || true)" >> "$GITHUB_OUTPUT"
+          new=""
+          for f in $(git ls-files record | sort | tail -3); do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || new="$new live-data/$f"
+          done
+          echo "files=$(echo $new | tr ' ' ',')" >> "$GITHUB_OUTPUT"
       # Proof of when each record day was written. The owner can rewrite git history; this log is public and append-only.
       # It proves the time, not that the numbers are right.
       - uses: actions/attest-build-provenance@v2

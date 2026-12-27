@@ -9,4 +9,4 @@ if (!res.ok) { console.error(`hourly data: ${url} answered ${res.status}. The up
 const state = await res.json();
 const hours = (Date.now() - (state.last + 1) * 3600e3) / 3600e3;
 console.log(`hourly data: last hour ended ${hours.toFixed(1)} hours ago, ${state.health?.unread ?? '?'} of ${state.health?.total ?? '?'} accounts unread, status ${state.health?.status}`);
-if (hours > rule.health.alarmHours) { console.error(`hourly data is more than ${rule.health.alarmHours} hours old: check the update-live workflow`); process.exit(1); }
+if (!(hours <= rule.health.alarmHours)) { console.error(`hourly data is more than ${rule.health.alarmHours} hours old: check the update-live workflow`); process.exit(1); }

@@ -45,12 +45,13 @@ export const emptyState = data => ({ v: 1, last: data.h0 + data.T - 1, px: null,
 export async function collect({ api, data, state, now, clock = () => now, maxHours = 48, maxPages = 12, each = async (items, fn) => { for (const x of items) await fn(x); }, slots = 12 }) {
   const { coins, accounts, h0, T } = data, K = coins.length, base = h0 + T, boot = !state, st = structuredClone(state || emptyState(data));
   const first = st.last + 1, done = Math.floor(now / HOUR) - 1; let to = Math.min(done, first + maxHours - 1), n = to - first + 1;
-  const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, failed: 0, capped: 0, lost: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
+  const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, failed: 0, capped: 0, lost: 0, off: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
   if (n <= 0) return { hours: [], state: st, stats };
   // prices at the end of each hour (the next hour's open) and the funding stamped there; without these no hour can be written
   const open = [], fund = [];
   for (const c of coins) {
     const o = new Map((await api.candles(c, (first - 1) * HOUR, (to + 1) * HOUR)).map(x => [Math.floor(x.t / HOUR), +x.o])), f = new Map((await api.funding(c, (first - 1) * HOUR)).map(x => [Math.floor(x.time / HOUR), +x.fundingRate]));
+    if (!o.size || !f.size) throw Error(`the exchange returned no prices or no funding for ${c}`);   // an empty answer is a failed read, not a quiet market
     open.push(o); fund.push(f);
   }
   // The newest hour needs the next hour's open and the funding paid at its end. Right after the hour turns these can be late:
@@ -68,8 +69,8 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
     const a = accounts[r], fresh = st.at[r] === null;
     try {
       // Holdings first, then every fill up to this moment. Asked in this order, a trade made between the two calls shows up as a fill.
-      const cur = holding(await api.state(a), coins);
-      if (!fresh && st.at[r] === st.last && n <= 2 && same(cur, st.pos[r])) { got[r] = hours.map(() => st.pos[r]); stats.quick++; return; }   // one or two hours behind and nothing moved: skip the fills
+      const asked = clock(), cur = holding(await api.state(a), coins);
+      if (!fresh && st.at[r] === st.last && n <= 2 && same(cur, st.pos[r])) { got[r] = hours.map(() => st.pos[r]); delete st.res[r]; stats.quick++; return; }   // one or two hours behind and nothing moved: skip the fills
       // An account that hit the page limit last time carries on from its last fill, with the holdings as they were after it.
       const res = st.res[r], from = fresh ? first : st.at[r] + 1, f = await allFills(api, a, res ? res[0] : from * HOUR, clock(), maxPages); stats.read++;
       // The exchange serves only an account's latest 10,000 fills. With that many since we last knew it, older fills may be out of reach:
@@ -81,6 +82,10 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
       const rp = replay(f.fills, coins, start, from, to); stats.drift += rp.drift > 0;
       let upto = to; delete st.res[r]; if (!f.complete) { const t = Math.max(...f.fills.map(x => x.time)); stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
       got[r] = hours.map(x => x.h <= upto && !(lost !== null && x.h <= lost) ? rp.out[x.h - from] : null);
+      // The fills must add up to what the exchange reports. Some changes never appear as fills (TWAP orders, for one). As in the study, a coin more
+      // than 1% off means the holdings are not known: these hours stay unknown, and the account starts again from what the exchange reports now.
+      if (f.complete) { const fin = replay(f.fills, coins, start, from, Math.floor(clock() / HOUR) + 1).end, moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));
+        if (coins.some((c, k) => !moving.has(c) && Math.abs(fin[k] - cur[k]) > .01 * Math.max(Math.abs(fin[k]), Math.abs(cur[k])))) { stats.off++; got[r] = null; st.res[r] = [asked, cur]; st.at[r] = Math.floor(asked / HOUR) - 1; st.pos[r] = cur; } }
     } catch (e) { stats.failed++; stats.error = String(e).slice(0, 120); got[r] = null; }
   });
   for (let r = 0; r < accounts.length; r++) {
@@ -92,11 +97,11 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
   }
   // equity: each account is re-read on its own hour of the 12-hour cycle, and the value used is the last one published by the end of that hour.
   // The same rule gives the same numbers whether the hours are written one by one or caught up later.
-  const due = accounts.map((_, r) => hours.filter(x => x.h % slots === r % slots || (st.eq[r] === null && x.h === first)).map(x => x.h));
+  const due = accounts.map((_, r) => hours.filter(x => x.h % slots === r % slots || st.eq[r] === null).map(x => x.h));   // an account with no usable equity yet is tried every hour
   await each(accounts.map((_, r) => r).filter(r => due[r].length), async r => {
     try {
       const pf = new Map(await api.portfolio(accounts[r])).get('month').accountValueHistory; stats.equityRead++;
-      for (const h of due[r]) { const e = equityAt(pf, h); if (e && !(st.eq[r] && st.eq[r][0] === e[0] && st.eq[r][1] === e[1])) { st.eq[r] = e; hours[h - first].eq[r] = e; } }
+      for (const h of due[r]) { if (st.eq[r] !== null && h % slots !== r % slots) continue; const e = equityAt(pf, h); if (e && !(st.eq[r] && st.eq[r][0] === e[0] && st.eq[r][1] === e[1])) { st.eq[r] = e; hours[h - first].eq[r] = e; } }
     } catch (e) { stats.equityFailed++; }
   });
   st.last = to; st.px = px.at(-1);
@@ -160,7 +165,7 @@ function issued(M, S, a, b) {
 export function recordDay(M, E, S, rule, F, N, ruleHash, missing = []) {
   const a = F + 24 * (N - 1), b = a + 24, h0 = M.d.h0; if (M.T < b + 1) return null;
   const r = E.run(M, { from: rule.from, to: b }), cut = (v, from, x) => v.slice(x - from), day = v => E.total(v.slice(-24));
-  const mine = cut(r.rets, rule.from, F), rnd = []; for (let s = 0; s < 1000; s++) rnd.push(E.run(M, { from: F, to: b, seed: 1000 + s }).rets);
+  const mine = cut(r.rets, rule.from, F), rnd = []; for (let s = 0; s < 1000; s++) rnd.push(cut(E.run(M, { from: rule.from, to: b, seed: 1000 + s }).rets, rule.from, F));   // like the rule's own book: already invested when the record starts
   const starts = []; for (let o = 0; o < 24; o++) starts.push(E.total(cut(o ? E.run(M, { from: rule.from + o, to: b }).rets : r.rets, rule.from + o, F)));
   const btc = E.hold(M, 'BTC', F, b), L = r.log.filter(x => x.i <= a).at(-1), who = j => M.d.accounts[M.d.keep[j]], book = S.book(M, r, b);
   const out = issued(M, S, a, b).map(({ i, k, ...x }) => ({ ...x, at: iso(x.h), late: missing.includes(x.h - 1) || undefined }));
@@ -186,7 +191,7 @@ export function recordFiles({ M, E, S, rule, ruleHash, rec, missing, now, exists
     const day = recordDay(M, E, S, rule, rec.start, N, ruleHash, missing); if (!day) break;
     const name = `record/${day.date}.json`, due = (M.d.h0 + rec.start + 24 * N + 1) * HOUR, onTime = now - due <= rule.health.staleHours * HOUR; rec.days = N;
     if (exists(name)) continue;
-    const body = onTime ? { ...day, written: new Date(now).toISOString() } : { v: 1, rule: rule.id, ruleHash, day: N, date: day.date, from: day.from, to: day.to, missed: true, why: `更新中斷，這一天沒有在結束後 ${rule.health.staleHours} 小時內寫下`, written: new Date(now).toISOString() };
+    const body = onTime ? { ...day, written: new Date(now).toISOString() } : { v: 1, rule: rule.id, ruleHash, day: N, date: day.date, from: day.from, to: day.to, missed: true, why: `更新中斷，這一天沒有在期限內寫下（結束後下一個小時的資料到齊，再加 ${rule.health.staleHours} 小時）`, written: new Date(now).toISOString() };
     if (rec.test) body.test = '測試用，不是公開紀錄';
     files.push({ name, body });
     if (onTime) rec.last = { day: N, date: day.date, rule: day.ret.cum, random: day.random.cum.p50, btc: day.btc.cum, starts: day.starts }; else rec.missed.push(day.date);
