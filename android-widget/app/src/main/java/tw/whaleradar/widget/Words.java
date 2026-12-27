@@ -19,6 +19,9 @@ abstract class Words {
         return "zh".equals(lang) ? ZH : EN;
     }
 
+    /** 這一套用語是不是中文。 */
+    abstract boolean zh();
+
     abstract String updating();
 
     abstract String failed();
@@ -76,6 +79,7 @@ abstract class Words {
     }
 
     private static final class Zh extends Words {
+        @Override boolean zh() { return true; }
         @Override String dir(String raw) {
             switch (raw) {
                 case "Open Long": return "開多";
@@ -122,6 +126,7 @@ abstract class Words {
     }
 
     private static final class En extends Words {
+        @Override boolean zh() { return false; }
         @Override String dir(String raw) {
             return raw;
         }

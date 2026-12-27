@@ -13,4 +13,5 @@
     <color name="old">#8E8E93</color>
     <color name="stale">#9A5B00</color>
     <color name="pill_ink">#FFFFFF</color>
+    <color name="warn">#B45309</color>
 </resources>

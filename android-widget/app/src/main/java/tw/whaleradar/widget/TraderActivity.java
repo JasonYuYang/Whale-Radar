@@ -68,6 +68,19 @@ public class TraderActivity extends Activity {
         });
         box.addView(open);
 
+        // 跟單前要知道的事放最上面：先知道這是哪一種帳戶，再看分數
+        JSONObject info = d == null ? null : d.optJSONObject("info");
+        heading(box, R.string.trader_know);
+        if (info == null) {
+            text(box, getString(R.string.trader_know_none), 14, false, R.color.sub, 0);
+        } else {
+            List<Notes.Note> warn = Notes.warnings(info, words);
+            for (Notes.Note n : warn) text(box, "⚠ " + n.tag + "　" + n.line, 14, true, R.color.warn, 6);
+            if (warn.isEmpty()) text(box, getString(R.string.trader_know_clear), 14, false, R.color.sub, 0);
+            for (String f : Notes.facts(info, ZoneId.systemDefault(), words)) text(box, "· " + f, 13, false, R.color.ink, 6);
+            text(box, getString(R.string.trader_know_when), 12, false, R.color.sub, 6);
+        }
+
         heading(box, R.string.trader_score);
         if (d == null || d.optJSONObject("parts") == null) {
             text(box, getString(R.string.trader_score_none), 14, false, R.color.sub, 0);

@@ -104,6 +104,8 @@ final class Render {
         rv.setViewVisibility(R.id.rows, scroll && !rows.isEmpty() ? View.GONE : View.VISIBLE);
         rv.setViewVisibility(R.id.list, scroll && !rows.isEmpty() ? View.VISIBLE : View.GONE);
         // 同一個畫面會被重複套用：前一次（沒資料時）藏起來的欄名，這次要明確叫回來
+        rv.setTextViewText(R.id.consensus, screen.consensus);
+        rv.setViewVisibility(R.id.consensus, scroll && !rows.isEmpty() && !screen.consensus.isEmpty() ? View.VISIBLE : View.GONE);
         rv.setViewVisibility(R.id.col_position, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         rv.setViewVisibility(R.id.col_liq, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         if (rows.isEmpty()) {
@@ -182,6 +184,10 @@ final class Render {
             v.setTextViewText(R.id.sub, r.sub);
             v.setTextViewTextSize(R.id.sub, TypedValue.COMPLEX_UNIT_SP, SUB_SP * k);
             color(c, v, R.id.sub, "setTextColor", r.subStale ? R.color.stale : R.color.sub);
+            v.setTextViewText(R.id.tag, r.tag);
+            v.setTextViewTextSize(R.id.tag, TypedValue.COMPLEX_UNIT_SP, STALE_SP * k);
+            // 固定行數的版面沒有多一行的高度，警示只放在可捲動的清單裡；明細頁兩種都看得到
+            v.setViewVisibility(R.id.tag, scroll && !r.tag.isEmpty() ? View.VISIBLE : View.GONE);
             v.setTextViewText(R.id.stale, r.stale);
             v.setTextViewTextSize(R.id.stale, TypedValue.COMPLEX_UNIT_SP, STALE_SP * k);
             v.setViewVisibility(R.id.stale, r.stale.isEmpty() ? View.GONE : View.VISIBLE);

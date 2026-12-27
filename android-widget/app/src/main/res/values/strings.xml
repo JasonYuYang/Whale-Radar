@@ -71,4 +71,10 @@
     <string name="trader_trade_pnl">realised %1$s</string>
     <string name="trader_trades_note">Fills on the same day, coin and direction are merged into one line. TWAP fills are not included. At most %1$d fills are read; very active accounts may only be covered for recent days (earliest fill: %2$s).</string>
     <string name="disclaimer">A watch list, not investment advice. Data comes from the public Hyperliquid API; positions on other exchanges are invisible.</string>
+    <string name="trader_know">Before you follow</string>
+    <string name="trader_know_none">Not available for this account yet (computed once a day; it appears after ↻ reads a new ranking file).</string>
+    <string name="trader_know_clear">No warning triggered. That does not mean safe, only that the checks below found nothing.</string>
+    <string name="trader_know_when">This part is computed once a day, not live. “Open positions” below is live.</string>
+    <string name="help_flags_title">Orange text is a warning</string>
+    <string name="help_flags" formatted="false">The orange text under a name, and the line at the top of the widget, are things to know before following. Tap the row for the full explanation.\n\n■ Top line: Board of 6: 5 net short…\nWhether the board is on one side. When everyone is, the list is one bet, not six.\n\n■ Same as #1\nAlmost the same book as another ranked account, most likely one person.\n\n■ 95% hedged\nThat share of his top position is offset by spot he holds. It is not a directional bet and copying it is pointless.\n\n■ Down 14%\nOpen positions are losing this share of his equity right now (shown above 10%).\n\n■ Liquidated ×2\nForced liquidations in the last 30 days.\n\n■ Averages down\nOver 60% of his adds in 30 days were at a worse price than his average entry.\n\n■ All-time loss\nHis all-time P&amp;L is negative.\n\nNo orange text does not mean safe. These are computed once a day, not live.</string>
 </resources>

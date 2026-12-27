@@ -20,7 +20,7 @@ async function reserve(weight) {
   }
 }
 
-/** @param {{type:string, user:string, startTime?:number}} body @returns {Promise<any>} */
+/** @param {{type:string, user:string, startTime?:number, dex?:string, aggregateByTime?:boolean}} body @returns {Promise<any>} */
 export async function info(body) {
   await reserve(LIGHT.has(body.type) ? 2 : 20);
   const res = await fetch(URL_INFO, {
