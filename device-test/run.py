@@ -226,6 +226,8 @@ def dark():
     sh('input keyevent BACK; settings put system font_scale 1.3'); time.sleep(2)
     sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3); t = texts(); shot('v16-help-bigfont')
     check('1.6 字體放大 1.3 倍，示例列的六個編號都還在', all(str(k) in t for k in range(1, 7)) and '0xdcd6' in t, t[:14])
+    sq = [box(n) for n in dump() if n['text'] in list('123456')]
+    check('1.6.1 編號圓點沒有被切掉（每個都是正圓）', len(sq) >= 6 and all(abs((b[3] - b[1]) - (b[2] - b[0])) <= 2 for b in sq), sq)
     sh('settings put system font_scale 1.0'); time.sleep(1)
     sh('input keyevent BACK'); sh('cmd uimode night no'); time.sleep(2)
 
