@@ -203,15 +203,19 @@ public class MainActivity extends Activity {
         String[] kv = item.split("\\|", 2);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        // 不對齊基線：對齊基線時圓點會被往下推，推多少看手機字型，Samsung 的字型會推到列的外面被切掉
+        row.setBaselineAligned(false);
+        TextView t = label("", 14.5f, false, R.color.ink);
+        t.setLineSpacing(0, 1.2f);
+        // 圓點對第一行文字的中線，用這支手機實際字型的行高算
+        android.graphics.Paint.FontMetricsInt fm = t.getPaint().getFontMetricsInt();
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(side(12), side(12));
         bp.rightMargin = dp(10);
-        bp.topMargin = dp(1);
+        bp.topMargin = Math.max(0, (fm.descent - fm.ascent - side(12)) / 2 + (fm.ascent - fm.top));
         row.addView(badge(n, color, 12), bp);
         android.text.SpannableString s = new android.text.SpannableString(kv.length > 1 ? kv[0] + "　" + kv[1] : kv[0]);
         if (kv.length > 1) s.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, kv[0].length(), 0);
-        TextView t = label("", 14.5f, false, R.color.ink);
         t.setText(s);
-        t.setLineSpacing(0, 1.2f);
         row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         box.addView(row, margin(12, 0));
     }
