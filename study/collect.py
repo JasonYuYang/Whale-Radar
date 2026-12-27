@@ -27,13 +27,13 @@ for a in mine:
     try:
         st = post({'type': 'clearinghouseState', 'user': a}, 2)
         pf = dict(post({'type': 'portfolio', 'user': a}, 20)); old = pf['allTime']['accountValueHistory']; pf = pf['month']   # month covers only the last 30 of the 60 days
-        fills = []; t = start; capped = False
-        for page in range(6):
-            f = post({'type': 'userFillsByTime', 'user': a, 'startTime': t, 'endTime': end, 'aggregateByTime': True}, 120)
-            f = [x for x in f if x['time'] >= t]
-            fills += f
-            if len(f) < 1990: break
-            t = f[-1]['time'] + 1
+        # Raw fills, so counts compare with the documented limits: 2,000 a page, the latest 10,000 in total.
+        fills = []; seen = set(); t = start; short = 0
+        for page in range(12):
+            f = [x for x in post({'type': 'userFillsByTime', 'user': a, 'startTime': t, 'endTime': end}, 120) if (x['tid'], x['oid'], x['side']) not in seen]
+            if not f: break
+            short += len(f) < 1990
+            fills += f; seen |= {(x['tid'], x['oid'], x['side']) for x in f}; t = f[-1]['time']
         # position after the last fill in each hour, per main-dex perp
         hours = {}; first = {}
         for x in sorted(fills, key=lambda x: x['time']):
@@ -42,11 +42,13 @@ for a in mine:
             s0 = float(x['startPosition']); after = s0 + (1 if x['side'] == 'B' else -1) * float(x['sz'])
             first.setdefault(c, [x['time'], s0])
             hours.setdefault(c, {})[x['time'] // 3600000] = after
-        out.append({'a': a, 'n': len(fills), 'from': fills[0]['time'] if fills else None, 'pages': page + 1,
+        out.append({'a': a, 'n': len(fills), 'from': fills[0]['time'] if fills else None, 'pages': page + 1, 'short_pages': short,
                     'pos': {p['position']['coin']: float(p['position']['szi']) for p in st['assetPositions']},
                     'first': first, 'hours': hours, 'pnl': pf['pnlHistory'], 'eq': pf['accountValueHistory'],
                     'eq_old': [p for p in old if p[0] < pf['accountValueHistory'][0][0]]})
     except Exception as e:
         out.append({'a': a, 'error': str(e)[:120]})
 json.dump({'end': end, 'start': start, 'total': len(acc), 'rows': out}, open(f'shard-{shard}.json', 'w'))
+good = [o for o in out if 'error' not in o]
+print('PAGES', json.dumps({'more_after_a_short_page': sum(o['short_pages'] > 1 for o in good), 'at_cap': sum(o['n'] >= 9900 for o in good), 'accounts': len(good)}))
 print('accounts', len(acc), 'mine', len(mine), 'errors', sum('error' in o for o in out), 'fills', sum(o.get('n', 0) for o in out))

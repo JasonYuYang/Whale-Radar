@@ -30,7 +30,7 @@ for c in coins:
     m = np.full((len(rows), T), np.nan)
     for j, r in enumerate(rows):
         h = {int(k): v for k, v in r['hours'].get(c, {}).items()}
-        capped = r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9000
+        capped = r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9900
         if not h:
             m[j] = r['pos'].get(c, 0.0)      # no fills in the known period: position never changed
             if capped: m[j, (H0 + np.arange(T)) * 3600000 < r['from']] = np.nan
@@ -116,6 +116,7 @@ def fall(c, i):
 fb = {c: np.nanmean([fall(c, i) for i in range(24, T)]) for c in coins}
 def risk(name, ev):
     x = [((H0 + i) // 24, fall(c, i), fb[c]) for c, i in ev]; x = [y for y in x if y[1] == y[1]]
+    if len(x) < 10: print('RISK', name, 'only', len(x), 'events'); return
     d = np.array([y[1] - y[2] for y in x]); ci = interval([y[0] for y in x], d * 100, 24)
     print('RISK', json.dumps({'when': name, 'n': len(x), 'fall_pct': round(np.mean([y[1] for y in x]) * 100, 1), 'usual_pct': round(np.mean([y[2] for y in x]) * 100, 1), 'diff_points_ci': ci}, ensure_ascii=False))
 risk('單一巨鯨大減多單', [(c, i) for c, i, d in cuts if d < 0]); risk('單一巨鯨開空', [(c, i) for c, i, d in opens if d < 0])
@@ -131,19 +132,23 @@ def daily(r):
         a, b = at(hi - 864e5), at(hi)
         out.insert(0, (b[1] - a[1], a[2]) if a != b and abs(a[0] - hi + 864e5) <= 468e5 and abs(b[0] - hi) <= 468e5 and a[2] >= 1e4 else None); hi -= 864e5
     return out
-A = []
+A, Z = [], []
 for r in rows:
     d = daily(r)
     if len(d) < 28: continue
     x, y = [v for v in d[-30:-15] if v], [v for v in d[-15:] if v]
     if len(x) < 12 or len(y) < 12: continue
     sh = lambda z: np.mean([v[0] for v in z]) / (np.std([v[0] for v in z], ddof=1) + 1e-9)
-    A.append((sh(x), sh(y), sum(v[0] for v in y) / np.median([v[1] for v in y]) * 100, sum(v[0] for v in y) > 0))
-A = np.array(A, float); rk = lambda v: np.argsort(np.argsort(v))
+    A.append((sh(x), sh(y), sum(v[0] for v in y) / np.median([v[1] for v in y]) * 100, sum(v[0] for v in y) > 0)); Z.append([v[0] if v else np.nan for v in [None] * (30 - len(d[-30:])) + d[-30:]])
+if len(A) < 10: print('PERSIST', json.dumps({'n': len(A)})); raise SystemExit
+A = np.array(A, float); Z = np.array(Z); rk = lambda v: np.argsort(np.argsort(v))
 rho = np.corrcoef(rk(A[:, 0]), rk(A[:, 1]))[0, 1]; bs = []
 for _ in range(2000):
-    k = rng.integers(0, len(A), len(A)); bs.append(np.corrcoef(rk(A[k, 0]), rk(A[k, 1]))[0, 1])
+    # accounts share the same market days, so resample accounts and days together
+    k = rng.integers(0, len(A), len(A)); q = [Z[np.ix_(k, rng.integers(0, 15, 15) + s)] for s in (0, 15)]
+    x, y = [np.nanmean(z, 1) / (np.nanstd(z, 1, ddof=1) + 1e-9) for z in q]; bs.append(np.corrcoef(rk(x), rk(y))[0, 1])
+half = 2.145 * np.std(bs)   # t quantile, 14 degrees of freedom (15 days per half)
 top = A[A[:, 0] >= np.quantile(A[:, 0], .8)]; bot = A[A[:, 0] <= np.quantile(A[:, 0], .2)]
-print('PERSIST', json.dumps({'n': len(A), 'rho': round(rho, 3), 'ci': [round(v, 3) for v in np.percentile(bs, [2.5, 97.5])],
+print('PERSIST', json.dumps({'n': len(A), 'rho': round(rho, 3), 'ci': [round(max(-1, rho - half), 3), round(min(1, rho + half), 3)],
   'top20_next_ret_median_pct': round(float(np.median(top[:, 2])), 2), 'all_median_pct': round(float(np.median(A[:, 2])), 2), 'bottom20_median_pct': round(float(np.median(bot[:, 2])), 2),
   'top20_profitable_pct': round(top[:, 3].mean() * 100), 'all_profitable_pct': round(A[:, 3].mean() * 100), 'bottom20_profitable_pct': round(bot[:, 3].mean() * 100)}))
