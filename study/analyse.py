@@ -37,28 +37,34 @@ for c in coins:
             continue
         early = [k for k in h if k < H0]      # fills in the partial hour before H0
         cur = h[max(early)] if early else r['first'][c][1]
+        z, e = r['pos'].get(c, 0.0), h[max(h)]; stale = abs(z - e) > .01 * max(abs(z), abs(e))   # history ends before the snapshot
         for i in range(T):
             t = H0 + i
             if t in h: cur = h[t]
-            m[j, i] = np.nan if capped and t * 3600000 < r['from'] else cur
+            m[j, i] = np.nan if (capped and t * 3600000 < r['from']) or (stale and t > max(h)) else cur
     P[c] = m
 COST = 13.0; HZ = [4, 24, 72]
 def fwd(c, i, h):  # enter at open of hour i+1
     o = O[c]
     return (o[i + 1 + h] / o[i + 1] - 1) * 1e4 if i + 1 + h <= T else np.nan
 base = {(c, h): np.nanmean([fwd(c, i, h) for i in range(T)]) for c in coins for h in HZ}
+def tq(df): z = 1.96; return z + (z**3 + z) / (4 * df) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * df**2) + (3 * z**7 + 19 * z**5 + 17 * z**3 - 15 * z) / (384 * df**3)   # 97.5% t quantile
+def interval(day, a, h):
+    # holds overlap across days: resample blocks of h // 24 + 2 whole days (circular), t quantile on the effective number of blocks with events
+    L = h // 24 + 2; day = np.array(day) - H0 // 24; n = max((H1 - 1) // 24 - H0 // 24 + 1, L)
+    S, N = np.bincount(day, a, n), np.bincount(day, minlength=n)
+    st = (rng.integers(0, n, (2000, math.ceil(n / L)))[:, :, None] + np.arange(L)) % n; k = N[st].sum((1, 2)); ok = k > 0
+    w = np.add.reduceat(N, np.arange(0, n, L)); eff = w.sum()**2 / (w**2).sum()
+    if eff < 2: return None
+    half = tq(eff - 1) * (S[st].sum((1, 2))[ok] / k[ok]).std() * math.sqrt(eff / (eff - 1)); return [round(np.mean(a) - half, 1), round(np.mean(a) + half, 1)]
 def report(name, ev):
     out = {'signal': name, 'n': len(ev), 'days': len({(H0 + i) // 24 for _, i, _ in ev})}
     for h in HZ:
         x = [(((H0 + i) // 24), d * (fwd(c, i, h) - base[c, h]), d * fwd(c, i, h)) for c, i, d in ev]
         x = [y for y in x if not math.isnan(y[1])]
         if len(x) < 10: out[f'{h}h'] = None; continue
-        g = {}
-        for day, a, _ in x: g.setdefault(day, []).append(a)
-        S = np.array([sum(v) for v in g.values()]); N = np.array([len(v) for v in g.values()])
-        idx = rng.integers(0, len(S), (2000, len(S))); bs = S[idx].sum(1) / N[idx].sum(1)
         a = np.array([y[1] for y in x])
-        out[f'{h}h'] = {'excess_bp': round(a.mean(), 1), 'ci': [round(v, 1) for v in np.percentile(bs, [2.5, 97.5])], 'net_bp': round(a.mean() - COST, 1), 'hit': round((a > 0).mean() * 100), 'raw_bp': round(np.mean([y[2] for y in x]), 1), 'n': len(x)}
+        out[f'{h}h'] = {'excess_bp': round(a.mean(), 1), 'ci': interval([y[0] for y in x], a, h), 'net_bp': round(a.mean() - COST, 1), 'hit': round((a > 0).mean() * 100), 'raw_bp': round(np.mean([y[2] for y in x]), 1), 'raw_ci': interval([y[0] for y in x], np.array([y[2] for y in x]), h), 'n': len(x)}
     print('RESULT', json.dumps(out), flush=True); return out
 opens, adds, cuts, flow = [], [], [], {c: [] for c in coins}
 for c in coins:
@@ -104,6 +110,17 @@ for c in coins:
             panic.append((c, i, 1)); last = i
             if np.nansum(m[:, i] - m[:, i - 1]) > 0: panicw.append((c, i, 1))
 report('6 恐慌抄底', panic); report('7 恐慌且巨鯨淨買', panicw)
+# pre-warning test from the alert rules: is a fall of 5% or more within 24 hours likelier than usual for that coin?
+def fall(c, i):
+    o = O[c]; return float(o[i + 1:i + 26].min() / o[i + 1] - 1 <= -.05) if i + 25 <= T else np.nan
+fb = {c: np.nanmean([fall(c, i) for i in range(24, T)]) for c in coins}
+def risk(name, ev):
+    x = [((H0 + i) // 24, fall(c, i), fb[c]) for c, i in ev]; x = [y for y in x if y[1] == y[1]]
+    d = np.array([y[1] - y[2] for y in x]); ci = interval([y[0] for y in x], d * 100, 24)
+    print('RISK', json.dumps({'when': name, 'n': len(x), 'fall_pct': round(np.mean([y[1] for y in x]) * 100, 1), 'usual_pct': round(np.mean([y[2] for y in x]) * 100, 1), 'diff_points_ci': ci}, ensure_ascii=False))
+risk('單一巨鯨大減多單', [(c, i) for c, i, d in cuts if d < 0]); risk('單一巨鯨開空', [(c, i) for c, i, d in opens if d < 0])
+risk('集體做空', [(c, i) for c, i, d in herd if d < 0]); risk('集體做多', [(c, i) for c, i, d in herd if d > 0])
+risk('巨鯨極度偏多', [(c, i) for c, i, d in crowd if d > 0]); risk('巨鯨極度偏空', [(c, i) for c, i, d in crowd if d < 0]); risk('急跌後', [(c, i) for c, i, d in panic])
 print('BASE24', {c: round(base[c, 24], 1) for c in coins}, 'RET60', {c: round((O[c][-1] / O[c][0] - 1) * 100, 1) for c in coins})
 # persistence, first half against second half of the last 30 days
 def daily(r):
