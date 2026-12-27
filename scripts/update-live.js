@@ -67,10 +67,12 @@ const rec = state.record, written = [];
 if (rec.start === null && arg('record-from')) { rec.start = +arg('record-from'); rec.test = true; }        // test runs only
 // the record starts with the first run on main that ends with complete data
 if (rec.start === null && official && !more && st.ok) { rec.official = state.last + 1; rec.start = L.recordStart(rule, data.h0, rec.official); }
-// A day counted last time whose file never reached the branch (its proof of time failed) is written again: on time, or as missed.
-while (rec.days > 0 && !fs.existsSync(path.join(out, `record/${L.dayOf(data.h0 + rec.start + 24 * (rec.days - 1))}.json`))) rec.days--;
-for (const f of L.recordFiles({ M, E, S, rule, ruleHash, rec, missing: state.missing, now: clock(), exists: name => fs.existsSync(path.join(out, name)) })) { write(path.join(out, f.name), f.body); written.push(f.name); }
-rec.missed = [...new Set(rec.missed)];
+// state.json only ever counts record days whose files are already on the branch, that is, published together with their proof of time.
+// A day written in this run is counted by the next run, read back from its file. A day whose file never arrived is written again.
+const dayFile = N => `record/${L.dayOf(data.h0 + rec.start + 24 * (N - 1))}.json`;
+if (rec.start !== null) { rec.days = 0; rec.missed = []; rec.last = null;
+  for (let f; (f = read(path.join(out, dayFile(rec.days + 1)))); ) { rec.days++; if (f.missed) rec.missed.push(f.date); else rec.last = { day: f.day, date: f.date, rule: f.ret.cum, random: f.random.cum.p50, btc: f.btc.cum, starts: f.starts }; } }
+for (const f of L.recordFiles({ M, E, S, rule, ruleHash, rec: structuredClone(rec), missing: state.missing, now: clock(), exists: name => fs.existsSync(path.join(out, name)) })) { write(path.join(out, f.name), f.body); written.push(f.name); }
 write(path.join(out, 'state.json'), state);
 const summary = { last: state.health.lastEnd, hoursWritten: total.hours, seconds: Math.round((Date.now() - started) / 1e3), accounts: data.accounts.length, unread: state.health.unread, failedReads: total.failed, pageLimit: total.capped, olderFillsOutOfReach: total.lost, notMatchingExchange: total.off, drift: total.drift, noEquity: state.health.noEquity, quick: total.quick, fillsRead: total.read, scorable: `${list.pool}/${data.accounts.length}`, verified: `${checked.filter(x => x.match).length}/${checked.length}`, status: state.health.status, record: written, more };
 console.log('SUMMARY', JSON.stringify(summary));
