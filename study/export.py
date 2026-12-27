@@ -1,5 +1,5 @@
 """Pack prices, funding, account weights and whale events for the browser backtest."""
-import io, contextlib, gzip, os
+import base64, io, contextlib, gzip, os
 buf = io.StringIO()
 with contextlib.redirect_stdout(buf): exec(open('study/simulate.py').read().split("A = run(top(6, 10)")[0])
 os.makedirs('backtest', exist_ok=True)
@@ -21,5 +21,5 @@ flow = [[float(f'{float(x) / 1e3:.4g}') for x in np.append(0, np.nansum(np.diff(
 json.dump({'h0': int(H0), 'T': int(T), 'coins': coins, 'accounts': [r['a'] for r in rows], 'keep': keep,
   'price': [[float(f'{x:.6g}') if x == x else None for x in O[c]] for c in coins], 'funding': [[float(f'{x:.3g}') for x in F[c]] for c in coins],
   'events': ev, 'long': net[0], 'short': net[1], 'flow': flow}, open('backtest/data.json', 'w'), separators=(',', ':'))
-open('backtest/weights.bin.gz', 'wb').write(gzip.compress(kn.tobytes() + q.tobytes(), 9))
-print('EXPORT', len(keep), T, K, len(ev), os.path.getsize('backtest/weights.bin.gz'), os.path.getsize('backtest/data.json'))
+json.dump({'gz': base64.b64encode(gzip.compress(kn.tobytes() + q.tobytes(), 9)).decode()}, open('backtest/weights.json', 'w'))
+print('EXPORT', len(keep), T, K, len(ev), os.path.getsize('backtest/weights.json'), os.path.getsize('backtest/data.json'))
