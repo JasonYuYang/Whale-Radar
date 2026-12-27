@@ -72,7 +72,9 @@ final class Render {
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
         // 用語跟著實際載入的字串資源走，欄名和內文才不會一中一英
         Words words = Words.of(c.getString(R.string.lang));
-        Screen screen = Screen.of(s, now, maxRows, busy, ZoneId.systemDefault(), words);
+        // Android 12 以上是可以捲動的清單，榜上所有人都放進去；以下的版本只能放固定幾行
+        boolean scroll = Build.VERSION.SDK_INT >= 31;
+        Screen screen = Screen.of(s, now, scroll ? Integer.MAX_VALUE : maxRows, busy, ZoneId.systemDefault(), words);
         List<Screen.Row> rows = screen.rows;
 
         // 狀態各自一格、不會被截斷：更新失敗、更新中
@@ -94,10 +96,19 @@ final class Render {
                 new Intent(c, EventReceiver.class).setAction(Jobs.ACTION_REFRESH),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
 
+        // 點標題開說明頁
+        rv.setOnClickPendingIntent(R.id.head, PendingIntent.getActivity(c, 0,
+                new Intent(c, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+
         rv.removeAllViews(R.id.rows);
+        rv.setViewVisibility(R.id.rows, scroll && !rows.isEmpty() ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(R.id.list, scroll && !rows.isEmpty() ? View.VISIBLE : View.GONE);
+        // 同一個畫面會被重複套用：前一次（沒資料時）藏起來的欄名，這次要明確叫回來
+        rv.setTextViewText(R.id.consensus, screen.consensus);
+        rv.setViewVisibility(R.id.consensus, scroll && !rows.isEmpty() && !screen.consensus.isEmpty() ? View.VISIBLE : View.GONE);
+        rv.setViewVisibility(R.id.col_position, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        rv.setViewVisibility(R.id.col_liq, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         if (rows.isEmpty()) {
-            rv.setViewVisibility(R.id.col_position, View.INVISIBLE);
-            rv.setViewVisibility(R.id.col_liq, View.INVISIBLE);
             RemoteViews msg = new RemoteViews(pkg, R.layout.msg);
             msg.setTextViewText(R.id.msg, screen.message);
             rv.addView(R.id.rows, msg);
@@ -117,14 +128,14 @@ final class Render {
         // 有舊資料時每行三行字；縮到最小還放不下，就把分數和「舊」併成一行
         float k = 1f, rowDp = 0;
         boolean merged = false;
-        if (hDp > 0) {
+        if (hDp > 0 && !scroll) {
             float fit = fit(hDp, n, (NAME_SP + SUB_SP + (anyStale ? STALE_SP : 0)) * lineH, lineH, font);
             if (anyStale && fit < floor) {
                 merged = true;
                 fit = fit(hDp, n, (NAME_SP + SUB_SP) * lineH, lineH, font);
             }
             k = Math.max(floor, Math.min(1f, fit));
-            rowDp = (hDp - 6 - Math.max(48, HEADER_SP * lineH * font * k) - LABEL_SP * lineH * font * k) / n;
+            rowDp = (hDp - PAD_V_DP - Math.max(48, HEADER_SP * lineH * font * k) - LABEL_SP * lineH * font * k) / n;
         }
         if (merged) {
             for (Screen.Row r : rows) {
@@ -155,13 +166,28 @@ final class Render {
         rv.setInt(R.id.col_liq, "setWidth", liqPx);
         rv.setTextViewTextSize(R.id.col_position, TypedValue.COMPLEX_UNIT_SP, LABEL_SP * k);
         rv.setTextViewTextSize(R.id.col_liq, TypedValue.COMPLEX_UNIT_SP, LABEL_SP * k);
+        RemoteViews.RemoteCollectionItems.Builder items = scroll ? new RemoteViews.RemoteCollectionItems.Builder() : null;
+        int index = 0;
         for (Screen.Row r : rows) {
-            RemoteViews v = new RemoteViews(pkg, R.layout.row);
+            RemoteViews v = new RemoteViews(pkg, scroll ? R.layout.row_item : R.layout.row);
+            // 點一行開這個人的明細
+            Intent open = new Intent().putExtra(TraderActivity.EXTRA_ADDRESS, r.address).putExtra(TraderActivity.EXTRA_NAME, r.name);
+            if (scroll) {
+                v.setOnClickFillInIntent(R.id.row, open);
+            } else {
+                v.setOnClickPendingIntent(R.id.row, PendingIntent.getActivity(c, 10 + index,
+                        open.setClass(c, TraderActivity.class).setData(android.net.Uri.parse("radar:" + r.address)),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            }
             v.setTextViewText(R.id.name, r.name);
             v.setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, NAME_SP * k);
             v.setTextViewText(R.id.sub, r.sub);
             v.setTextViewTextSize(R.id.sub, TypedValue.COMPLEX_UNIT_SP, SUB_SP * k);
             color(c, v, R.id.sub, "setTextColor", r.subStale ? R.color.stale : R.color.sub);
+            v.setTextViewText(R.id.tag, r.tag);
+            v.setTextViewTextSize(R.id.tag, TypedValue.COMPLEX_UNIT_SP, STALE_SP * k);
+            // 固定行數的版面沒有多一行的高度，警示只放在可捲動的清單裡；明細頁兩種都看得到
+            v.setViewVisibility(R.id.tag, scroll && !r.tag.isEmpty() ? View.VISIBLE : View.GONE);
             v.setTextViewText(R.id.stale, r.stale);
             v.setTextViewTextSize(R.id.stale, TypedValue.COMPLEX_UNIT_SP, STALE_SP * k);
             v.setViewVisibility(R.id.stale, r.stale.isEmpty() ? View.GONE : View.VISIBLE);
@@ -187,19 +213,29 @@ final class Render {
                 color(c, v, R.id.spark, "setColorFilter", r.curveTone == Screen.Tone.UP ? R.color.up_line
                         : r.curveTone == Screen.Tone.DOWN ? R.color.down_line : R.color.old);
             }
-            rv.addView(R.id.rows, v);
+            if (scroll) items.addItem(index, v);
+            else rv.addView(R.id.rows, v);
+            index++;
+        }
+        if (scroll) {
+            rv.setRemoteAdapter(R.id.list, items.setViewTypeCount(1).setHasStableIds(true).build());
+            // 清單裡每一行的點擊共用這一個，再由各行補上是誰
+            rv.setPendingIntentTemplate(R.id.list, PendingIntent.getActivity(c, 3, new Intent(c, TraderActivity.class),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE));
         }
         return rv;
     }
 
-    private static final float HEADER_SP = 17 + 12, SIDE_DP = 28, CHART_MARGIN_DP = 6 + 8, LIQ_GAP_DP = 8, PILL_PAD_DP = 10;
+    /** 上下留白（dp），和 widget.xml 一致。 */
+    private static final float PAD_V_DP = 10 + 8;
+    private static final float HEADER_SP = 17 + 12, SIDE_DP = 32, CHART_MARGIN_DP = 6 + 8, LIQ_GAP_DP = 8, PILL_PAD_DP = 10;
     private static final float NAME_SP = 15, SUB_SP = 11.5f, STALE_SP = 10.5f, VALUE_SP = 14, MUTED_SP = 12, PILL_SP = 10.5f,
             LIQ_SP = 12, LABEL_SP = 10;
     private static final float CHART_W_DP = 64, CHART_H_DP = 22, MIN_SCALE = 0.7f, CHART_MIN_DP = 32;
 
     /** 要放進 hDp 的高度，字要縮成幾倍。rowText 是一行（沒放大時）的文字高度。 */
     private static float fit(float hDp, int n, float rowText, float lineH, float font) {
-        float inner = hDp - 6 - n, label = LABEL_SP * lineH * font, rows = rowText * font * n;
+        float inner = hDp - PAD_V_DP - n, label = LABEL_SP * lineH * font, rows = rowText * font * n;
         float k = inner / (HEADER_SP * lineH * font + label + rows);
         if (HEADER_SP * lineH * font * k < 48) k = (inner - 48) / (label + rows); // 標題列最矮就是按鈕的 48dp
         return k;
@@ -209,7 +245,7 @@ final class Render {
     private static void fitHeader(Context c, RemoteViews rv, float k, float wDp, String failed, String updating, String line) {
         float font = c.getResources().getConfiguration().fontScale, floor = Math.min(1f, MIN_SCALE / font), head = k;
         if (wDp > 0) {
-            float room = wDp - 14 - 48;
+            float room = wDp - 16 - 48;
             float need = Math.max(width(c.getString(R.string.app_name), 17 * head, true, font)
                             + (failed.isEmpty() ? 0 : 8 + width(failed, 12 * head, true, font))
                             + (updating.isEmpty() ? 0 : 8 + width(updating, 12 * head, true, font)),

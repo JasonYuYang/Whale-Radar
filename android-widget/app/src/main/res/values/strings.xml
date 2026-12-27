@@ -2,14 +2,14 @@
 <resources>
     <string name="lang" translatable="false">en</string>
     <string name="app_name">Whale Radar</string>
-    <string name="widget_medium">Whale Radar (medium · top 3)</string>
-    <string name="widget_large">Whale Radar (large · 6)</string>
+    <string name="widget_medium">Whale Radar (medium)</string>
+    <string name="widget_large">Whale Radar (large)</string>
     <string name="refresh">Refresh now</string>
-    <string name="col_position">POSITION</string>
+    <string name="col_position">TOP POSITION</string>
     <string name="col_liq">TO LIQ</string>
     <string name="sample_tag">Sample</string>
     <string name="sample_head">09:41 · sample numbers</string>
-    <string name="main_intro">Whale Radar is a home screen widget.\n\nTouch and hold an empty spot on the home screen → Widgets → Whale Radar, then pick the medium size (top 3) or the large size (6).\n\nOnce added it refreshes in the background every 15 minutes. There is no need to open this app.</string>
+    <string name="main_intro">Whale Radar is a home screen widget.\n\nTouch and hold an empty spot on the home screen → Widgets → Whale Radar, then pick the medium or the large size.\n\nOnce added it refreshes in the background every 15 minutes. The list scrolls to show everyone ranked; tap a row for that account\'s positions and its fills over the last 30 days.</string>
     <string name="main_add_medium">Add medium widget</string>
     <string name="main_add_large">Add large widget</string>
     <string name="main_restricted">Background activity is restricted for this app. The widget will not refresh on its own and ↻ may do nothing. In Settings, change battery usage to Unrestricted or Optimized.</string>
@@ -38,4 +38,43 @@
     <string name="s6_sub">#6 · Score 65</string>
     <string name="s6_value">$730K</string>
     <string name="s6_pill">Long HYPE</string>
+    <string name="help_title">What this is and how to read it</string>
+    <string name="help_what">This is a watch list. It is not a signal and not investment advice.\n\nEvery day about 30 large Hyperliquid accounts are ranked on the last 30 days: steady profit, small drawdown, modest leverage. It tells you who to watch. It does not tell you when to enter or exit.\n\nLimits: 30 days of data is noisy and ranks change often; the score weights were never back-tested; positions on other exchanges or in spot are invisible, so a short you see may be half of a hedge.</string>
+    <string name="help_legend_title">What each number means</string>
+    <string name="help_legend">■ 0xab81\nStart of the account address. Tap the row for details.\n\n■ #1 · Score 84\nToday\'s rank and a 0–100 score. The score is relative to the other accounts (Sharpe 35%, max drawdown 25%, risk control 25%, winning days 15%). It is not a win rate and does not mean copying will be profitable.\n\n■ Curve\nCumulative profit over the last 7 days. Green is up over the 7 days, red is down; grey means the data is stale.\n\n■ Top position (e.g. $1.55M)\nSize of the largest position. It is not the account\'s capital and not its profit.\n\n■ Short BTC +1\nDirection and coin of the largest position; +1 means one more position, possibly the other way.\n\n■ To liq (e.g. 171%)\nHow far price must move against the account before its most exposed position is liquidated. Larger is safer; under 10% turns red. This is the account\'s number: with higher leverage you would be liquidated much earlier.\n\n■ 10:14 · Dec 26 ranking · 27/30\nPositions were read at 10:14; ranks were computed on Dec 26 (once a day); 27 of 30 accounts had enough data to rank.\n\n■ Stale Dec 25 05:26\nThis row could not be read this time; it shows data from that time.</string>
+    <string name="help_use_title">A one-minute routine</string>
+    <string name="help_use">1. Check the time first. If the read time is old or a curve is grey, press ↻.\n2. Skip any row whose distance to liquidation is red.\n3. High score but a red curve means recent losses: watch only.\n4. Look for agreement among the top rows. One account alone is not a signal.\n5. Tap in for the entry price and unrealised profit: the position may be old, or losing and being held.\n6. Choose your own entry and stop. Do not short just because someone on the list is short.</string>
+    <string name="trader_open">View this account on Hyperliquid</string>
+    <string name="trader_score">Score breakdown</string>
+    <string name="trader_score_none">No score breakdown for this account yet.</string>
+    <string name="trader_days">Based on %1$d days of data; computed once a day</string>
+    <string name="trader_beats">beats %1$d%% of the pool</string>
+    <string name="trader_sharpe">Sharpe (steadiness) %1$s</string>
+    <string name="trader_dd">Max drawdown %1$s%%</string>
+    <string name="trader_risk">Risk control (leverage %1$s×, distance to liquidation)</string>
+    <string name="trader_win">Winning days %1$s%%</string>
+    <string name="trader_positions">Open positions</string>
+    <string name="trader_loading">Loading…</string>
+    <string name="trader_unavailable">Unavailable</string>
+    <string name="trader_account">Perp account value %1$s · positions %2$s</string>
+    <string name="trader_flat">No open positions</string>
+    <string name="trader_pos_head">%1$s %2$s　%3$s　%4$d×</string>
+    <string name="trader_pos_px">Entry %1$s → now %2$s　unrealised %3$s</string>
+    <string name="trader_pos_liq">To liquidation %1$s　funding %2$s (negative = paid)</string>
+    <string name="trader_no_liq">none</string>
+    <string name="trader_other">Other markets (%1$s)</string>
+    <string name="trader_other_fail">Positions in other (HIP-3) markets could not be read; the list above may be incomplete.</string>
+    <string name="trader_trades">Fills, last 30 days</string>
+    <string name="trader_trades_sum">Realised %1$s (after %2$s fees) · %3$d fills</string>
+    <string name="trader_trades_none">No fills in the last 30 days.</string>
+    <string name="trader_trade_row">%1$s　%2$s %3$s　%4$s　avg %5$s</string>
+    <string name="trader_trade_pnl">realised %1$s</string>
+    <string name="trader_trades_note">Fills on the same day, coin and direction are merged into one line. TWAP fills are not included. At most %1$d fills are read; very active accounts may only be covered for recent days (earliest fill: %2$s).</string>
+    <string name="disclaimer">A watch list, not investment advice. Data comes from the public Hyperliquid API; positions on other exchanges are invisible.</string>
+    <string name="trader_know">Before you follow</string>
+    <string name="trader_know_none">Not available for this account yet (computed once a day; it appears after ↻ reads a new ranking file).</string>
+    <string name="trader_know_clear">No warning triggered. That does not mean safe, only that the checks below found nothing.</string>
+    <string name="trader_know_when">This part is computed once a day, not live. “Open positions” below is live.</string>
+    <string name="help_flags_title">Orange text is a warning</string>
+    <string name="help_flags" formatted="false">The orange text under a name, and the line at the top of the widget, are things to know before following. Tap the row for the full explanation.\n\n■ Top line: Board of 6: 5 net short…\nWhether the board is on one side. When everyone is, the list is one bet, not six.\n\n■ Same as #1\nAlmost the same book as another ranked account, most likely one person.\n\n■ 95% hedged\nThat share of his top position is offset by spot he holds. It is not a directional bet and copying it is pointless.\n\n■ Down 14%\nOpen positions are losing this share of his equity right now (shown above 10%).\n\n■ Liquidated ×2\nForced liquidations in the last 30 days.\n\n■ Averages down\nOver 60% of his adds in 30 days were at a worse price than his average entry.\n\n■ All-time loss\nHis all-time P&amp;L is negative.\n\nNo orange text does not mean safe. These are computed once a day, not live.</string>
 </resources>

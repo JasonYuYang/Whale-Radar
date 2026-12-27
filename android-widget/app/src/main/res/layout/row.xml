@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row"
     android:layout_width="match_parent"
     android:layout_height="0dp"
     android:layout_weight="1"
@@ -26,6 +27,8 @@
             <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:singleLine="true" android:textColor="@color/ink" android:textSize="15sp" android:textStyle="bold" />
 
             <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:singleLine="true" android:textColor="@color/sub" android:textSize="11.5sp" />
+
+            <TextView android:id="@+id/tag" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:includeFontPadding="false" android:singleLine="true" android:textColor="@color/warn" android:textSize="10.5sp" android:textStyle="bold" android:visibility="gone" />
 
             <TextView android:id="@+id/stale" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:singleLine="true" android:textColor="@color/stale" android:textSize="10.5sp" android:textStyle="bold" android:visibility="gone" />
         </LinearLayout>

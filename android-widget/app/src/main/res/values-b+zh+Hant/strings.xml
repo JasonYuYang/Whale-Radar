@@ -2,14 +2,14 @@
 <resources>
     <string name="lang" translatable="false">zh</string>
     <string name="app_name">大戶輪動雷達</string>
-    <string name="widget_medium">大戶輪動雷達（中・前 3 人）</string>
-    <string name="widget_large">大戶輪動雷達（大・6 人）</string>
+    <string name="widget_medium">大戶輪動雷達（中）</string>
+    <string name="widget_large">大戶輪動雷達（大）</string>
     <string name="refresh">立刻更新</string>
-    <string name="col_position">倉位</string>
+    <string name="col_position">最大倉位</string>
     <string name="col_liq">離強平</string>
     <string name="sample_tag">示例</string>
     <string name="sample_head">09:41 讀到 · 示例數字</string>
-    <string name="main_intro">大戶輪動雷達是主畫面小工具。\n\n長按主畫面空白處 → 小工具 → 大戶輪動雷達，選中尺寸（前 3 人）或大尺寸（6 人）。\n\n加入後每 15 分鐘在背景自動更新，不必打開這個 App。</string>
+    <string name="main_intro">大戶輪動雷達是主畫面小工具。\n\n長按主畫面空白處 → 小工具 → 大戶輪動雷達，選中尺寸或大尺寸。\n\n加入後每 15 分鐘在背景自動更新。清單可以上下捲動，看榜上所有人；點其中一行，可以看那個帳戶的持倉和近 30 天成交。</string>
     <string name="main_add_medium">加入中尺寸</string>
     <string name="main_add_large">加入大尺寸</string>
     <string name="main_restricted">這個 App 的背景活動目前被限制，小工具不會自動更新，按 ↻ 也可能沒反應。請到設定把電池用量改成「不受限制」或「最佳化」。</string>
@@ -38,4 +38,43 @@
     <string name="s6_sub">#6 · 65 分</string>
     <string name="s6_value">$73萬</string>
     <string name="s6_pill">做多 HYPE</string>
+    <string name="help_title">這是什麼、怎麼看</string>
+    <string name="help_what">這是一份觀察名單，不是訊號，也不是投資建議。\n\n每天從約 30 個 Hyperliquid 大帳戶裡，照最近 30 天「賺得穩、回撤小、槓桿不亂開」排名。它告訴你該盯誰，不會告訴你何時進場、何時出場。\n\n限制：30 天的資料雜訊很大，名次常常變動；評分的權重沒有回測過；看不到他在別的交易所或現貨的反向部位，你看到的「做空」可能只是避險的一半。</string>
+    <string name="help_legend_title">每個數字是什麼</string>
+    <string name="help_legend">■ 0xab81\n帳戶地址的開頭。點那一行看明細。\n\n■ #1 · 84 分\n今天的名次，和 0–100 的分數。分數是他在這批帳戶裡的相對表現（Sharpe 35%、最大回撤 25%、風控 25%、賺錢天數 15%），不是勝率，也不代表跟了會賺。\n\n■ 曲線\n帳戶近 7 天的累計盈虧。綠色是這 7 天賺，紅色是賠；灰色表示資料是舊的。\n\n■ 最大倉位（例如 $155萬）\n他最大那一筆倉位的金額。不是他的本金，也不是他賺了多少。\n\n■ 做空 BTC +1\n最大那筆倉位的方向和幣種；「+1」表示另外還有 1 筆倉位，可能是反方向的。\n\n■ 離強平（例如 171%）\n價格還要再不利多少，他最危險的那筆倉位才會被交易所強制平倉。越大越安全，低於 10% 會變紅。這是他的數字：你如果用更高的槓桿跟，會比他早很多被強平。\n\n■ 10:14 讀到 · 12/26 排名 · 27/30\n倉位是 10:14 讀到的；名次是 12/26 算的（一天算一次）；30 個帳戶裡有 27 個資料夠、排得出名次。\n\n■ 舊 12/25 05:26\n這一行這次沒讀到，顯示的是那個時間的舊資料。</string>
+    <string name="help_use_title">一分鐘怎麼用</string>
+    <string name="help_use">1. 先看時間。讀取時間太久以前、或曲線是灰的，先按 ↻。\n2. 離強平是紅字的那一行跳過。\n3. 分數高但曲線是紅的，表示他最近在賠，只觀察。\n4. 看前幾名的方向有沒有共識。只有一個人做的方向不算數。\n5. 點進去看他的進場價和浮動盈虧：他可能已經在這筆倉位裡很久，或正在賠錢硬撐。\n6. 進場點和停損自己定。不要因為榜上有人做空就立刻跟著做空。</string>
+    <string name="trader_open">在 Hyperliquid 上看這個帳戶</string>
+    <string name="trader_score">評分明細</string>
+    <string name="trader_score_none">這個帳戶目前沒有評分明細。</string>
+    <string name="trader_days">依據 %1$d 天的資料；一天算一次</string>
+    <string name="trader_beats">贏過同批 %1$d%%</string>
+    <string name="trader_sharpe">Sharpe（賺得穩不穩）%1$s</string>
+    <string name="trader_dd">最大回撤 %1$s%%</string>
+    <string name="trader_risk">風控（槓桿 %1$s 倍、離強平）</string>
+    <string name="trader_win">賺錢天數 %1$s%%</string>
+    <string name="trader_positions">目前持倉</string>
+    <string name="trader_loading">讀取中…</string>
+    <string name="trader_unavailable">讀不到</string>
+    <string name="trader_account">合約帳戶淨值 %1$s · 倉位合計 %2$s</string>
+    <string name="trader_flat">目前沒有倉位</string>
+    <string name="trader_pos_head">%1$s %2$s　%3$s　%4$d 倍</string>
+    <string name="trader_pos_px">進場 %1$s → 現價 %2$s　浮動盈虧 %3$s</string>
+    <string name="trader_pos_liq">離強平 %1$s　資金費 %2$s（負的是付出）</string>
+    <string name="trader_no_liq">無</string>
+    <string name="trader_other">其他市場（%1$s）</string>
+    <string name="trader_other_fail">其他市場（HIP-3）的倉位沒讀到，上面可能不是全部。</string>
+    <string name="trader_trades">近 30 天成交</string>
+    <string name="trader_trades_sum">已實現盈虧 %1$s（已扣手續費 %2$s）· %3$d 筆成交</string>
+    <string name="trader_trades_none">近 30 天沒有成交紀錄。</string>
+    <string name="trader_trade_row">%1$s　%2$s %3$s　%4$s　均價 %5$s</string>
+    <string name="trader_trade_pnl">已實現 %1$s</string>
+    <string name="trader_trades_note">同一天、同一個幣、同一個方向的成交合成一行。不含 TWAP 成交。最多讀 %1$d 筆；成交很多的帳戶可能只涵蓋到較近的日期（最早一筆：%2$s）。</string>
+    <string name="disclaimer">觀察名單，不是投資建議。資料來自 Hyperliquid 公開 API，看不到其他交易所的部位。</string>
+    <string name="trader_know">跟單前要知道</string>
+    <string name="trader_know_none">這個帳戶還沒有這部分資料（每天早上算一次；按 ↻ 讀到新的排名檔後才會出現）。</string>
+    <string name="trader_know_clear">沒有觸發任何警示。這不代表安全，只代表下面這幾項檢查沒有發現問題。</string>
+    <string name="trader_know_when">這一段每天算一次，不是即時的；下面的「目前持倉」才是現在的。</string>
+    <string name="help_flags_title">橘色的字是警示</string>
+    <string name="help_flags" formatted="false">每一行名字下面的橘色字，和小工具頂部那一句，是「跟單前要知道的事」。點那一行可以看完整說明。\n\n■ 頂部：榜上 6 人：5 人淨做空…\n榜上的人是不是押同一個方向。大家都同一邊的時候，這份名單其實只是一個賭注，不是六個。\n\n■ 同 #1\n持倉和另一個上榜帳戶幾乎一樣，很可能是同一個人。\n\n■ 對沖 95%\n他最大那筆倉位，有這麼多被帳上的現貨抵銷。這種倉位不是在賭漲跌，照著做沒有意義。\n\n■ 浮虧 14%\n現在所有倉位合計正在賠，賠的金額是他淨值的這麼多（超過 10% 才標）。\n\n■ 強平 2 次\n近 30 天被交易所強制平倉的次數。\n\n■ 逆勢加倉\n近 30 天加倉的單有六成以上，下在比自己均價更差的位置（攤平）。一張單分幾次成交只算一次。\n\n■ 歷史總虧\n開戶以來的總損益是負的。\n\n沒有橘色字不代表安全，只代表這幾項沒有發現問題。這些每天早上算一次，不是即時的。</string>
 </resources>

@@ -14,8 +14,7 @@ import java.nio.charset.StandardCharsets;
 
 /** 只負責下載與計算，不碰 Android 畫面。 */
 final class Api {
-    static final String RANKING_URL =
-            "https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/main/ranking.json";
+    static final String RANKING_URL = BuildConfig.RANKING_URL;
     static final String INFO_URL = "https://api.hyperliquid.xyz/info";
     static final int MAX_POINTS = 60;
 
@@ -99,6 +98,40 @@ final class Api {
 
     private static String info(Http http, String type, String user) throws IOException, JSONException {
         return http.send(INFO_URL, new JSONObject().put("type", type).put("user", user).toString());
+    }
+
+    /** 一頁成交最多幾筆（API 的上限）。 */
+    static final int FILL_PAGE = 2000;
+
+    /** 完整的帳戶狀態。dex 是 null 表示主要市場；HIP-3 的市場（例如 "xyz"）要另外查。 */
+    static JSONObject accountState(Http http, String user, String dex) throws IOException, JSONException {
+        JSONObject body = new JSONObject().put("type", "clearinghouseState").put("user", user);
+        if (dex != null) body.put("dex", dex);
+        return new JSONObject(http.send(INFO_URL, body.toString()));
+    }
+
+    /**
+     * start 之後的成交，舊的在前；同一張單同一時間的成交由 API 先合併。一頁滿了就接著讀下一頁，最多 maxPages 頁。
+     * 不含 TWAP 的成交（API 另外放）。
+     */
+    static JSONArray fills(Http http, String user, long start, int maxPages) throws IOException, JSONException {
+        JSONArray out = new JSONArray();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        long from = start;
+        for (int page = 0; page < maxPages; page++) {
+            JSONArray got = new JSONArray(http.send(INFO_URL, new JSONObject().put("type", "userFillsByTime")
+                    .put("user", user).put("startTime", from).put("aggregateByTime", true).toString()));
+            long last = from;
+            for (int i = 0; i < got.length(); i++) {
+                JSONObject f = got.getJSONObject(i);
+                last = Math.max(last, f.getLong("time"));
+                // 下一頁從上一頁最後一筆的時間開始，會重複幾筆，用成交代號去掉
+                if (seen.add(f.getLong("tid"))) out.put(f);
+            }
+            if (got.length() < FILL_PAGE || last == from) break;
+            from = last;
+        }
+        return out;
     }
 
     /** 倉位摘要：{n, side:"L"|"S", coin, value, liq?}；n=0 表示空倉，沒有 liq 表示「無」。 */
