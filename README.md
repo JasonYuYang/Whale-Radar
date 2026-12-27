@@ -33,7 +33,7 @@
 GitHub Actions 每天早上約 8:30 執行 [`update-data`](.github/workflows/update-data.yml)：
 
 - **帳戶名單** [`pool.json`](pool.json)：滿 7 天重建一次。影片裡的 6 個帳戶固定保留，排名前 10 的也保留，其餘從公開排行榜補到 30 個（淨值超過 100 萬美元、有持倉、有 20 天資料），從賺最多到虧最多平均抽，避免只剩倖存者。
-- **每日排名** [`ranking.json`](ranking.json)：給桌面小工具用。小工具只下載結果，不自己計算。
+- **每日排名** [`ranking.json`](ranking.json)：給桌面小工具用。小工具只下載結果，不自己計算。`board` 是今天的 6 人；`all` 是所有排得出名次的帳戶，附評分四項的原始數字和在帳戶池內的百分位。
 - 失敗就不動舊檔，隔天再試，GitHub 會寄信通知。
 - 立刻更新：Actions → update-data → Run workflow。
 
