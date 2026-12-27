@@ -9,6 +9,9 @@ export async function init() {
   return { h0: d.h0, T: d.T, coins: d.coins, accounts: d.accounts.length, usable: M.A, crash };
 }
 export function handle({ type, p }) {
-  if (type === 'test') { const r = E.study(M, p, 1000); return { ret: r.ret, dd: r.dd, days: r.days, curve: r.curve, band: r.band, btc: E.curve(r.btc), btcRet: E.total(r.btc), fee: r.fee, fund: r.fund, swaps: r.swaps, pct: r.pct, verdict: S.verdict(r), roster: S.roster(M, r, p.look, p.every), signals: S.table(M, p.from, p.to) }; }
+  if (type === 'test') {
+    const r = E.study(M, p, 1000), keep = ['ret', 'days', 'fall', 'fallBtc', 'curve', 'band', 'fee', 'fund', 'swaps', 'pct', 'coin', 'long', 'short', 'up', 'down', 'bestGot', 'no1', 'netAvg', 'shortShare', 'grossAvg', 'grossMax', 'week', 'day', 'mix', 'stops'];
+    return { ...Object.fromEntries(keep.map(k => [k, r[k]])), best: M.d.accounts[M.d.keep[r.best]], btc: E.curve(r.btc), btcRet: E.total(r.btc), verdict: S.verdict(r), roster: S.roster(M, r, p.look, p.every), book: S.book(M, r, p.to), signals: S.table(M, p.from, p.to) };
+  }
   if (type === 'advise') return S.advise(M, p.asof);
 }

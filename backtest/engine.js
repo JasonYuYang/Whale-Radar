@@ -42,7 +42,7 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F
 
 export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost = 1, seed = null, ban = null }) {
   const { K, T, W, R, F } = M, keep = Math.round(n * 1.67), rand = seed === null ? null : rng(seed);
-  let w = new Float64Array(K), held = [], fee = 0, fund = 0, swaps = 0, e = 1; const rets = [], q = [], who = new Map(), log = [];
+  let w = new Float64Array(K), held = [], fee = 0, fund = 0, swaps = 0, e = 1; const rets = [], q = [], who = new Map(), log = [], net = [], gross = [], coin = new Float64Array(K); let long = 0, short = 0;
   const end = Math.min(to, T - 1);
   for (let i = from; i < end; i++) {
     if ((i - from) % (24 * every) === 0) {
@@ -52,7 +52,7 @@ export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost 
       else order.sort((a, b) => s[b] - s[a]);
       const top = new Set(rand ? order : order.slice(0, keep)); let stay = held.filter(j => top.has(j)); if (rand) stay = stay.slice(0, n - 1);
       const had = new Set(stay), next = stay.concat(order.filter(j => !had.has(j))).slice(0, n);
-      swaps += next.filter(j => !held.includes(j)).length;
+      if (held.length) swaps += next.filter(j => !held.includes(j)).length;
       if (!rand) log.push({ i, held: next, added: next.filter(j => !held.includes(j)), dropped: held.filter(j => !next.includes(j)), pool: order.length });
       held = next;
     }
@@ -62,16 +62,18 @@ export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost 
     let c = 0, r = 0, f = 0;
     for (let k = 0; k < K; k++) { const dlt = g[k] - w[k]; if (Math.abs(dlt) > 0.01) { w[k] = w[k] + dlt; c += Math.abs(dlt); } }
     c *= FEE * cost;
-    for (let k = 0; k < K; k++) { const x = R[i * K + k]; r += w[k] * x; f += w[k] * (1 + x) * F[i * K + k]; }
+    let nt = 0, gr = 0;
+    for (let k = 0; k < K; k++) { const x = R[i * K + k], g1 = w[k] * x; r += g1; f += w[k] * (1 + x) * F[i * K + k]; coin[k] += g1 * e; if (w[k] > 0) long += g1 * e; else short += g1 * e; nt += w[k]; gr += Math.abs(w[k]); }
+    net.push(nt); gross.push(gr);
     if (!rand) for (const j of held) who.set(j, (who.get(j) || 0) + M.ar[j * T + i] / n);
     const x = r - f - c; fee += c * e; fund += f * e; e *= 1 + x;
     for (let k = 0; k < K; k++) w[k] = w[k] * (1 + R[i * K + k]) / (1 + x);
     rets.push(x);
   }
-  return { rets, held, who, log, fee, fund, swaps, weights: w };
+  return { rets, held, who, log, fee, fund, swaps, weights: w, net, gross, coin: [...coin], long, short };
 }
 export const total = r => r.reduce((a, x) => a * (1 + x), 1) - 1;
-export const daily = r => { const o = []; for (let i = 0; i + 24 <= r.length; i += 24) o.push(total(r.slice(i, i + 24))); return o; };
+export const daily = r => { const o = []; for (let i = 0; i < r.length; i += 24) o.push(total(r.slice(i, i + 24))); return o; };
 export const curve = r => { let e = 1; return daily(r).map(x => e *= 1 + x); };
 export const drawdown = r => { let e = 1, p = 1, d = 0; for (const x of r) { e *= 1 + x; p = Math.max(p, e); d = Math.min(d, e / p - 1); } return d; };
 export const quantile = (v, p) => { const s = Float64Array.from(v).sort(), x = (s.length - 1) * p, a = Math.floor(x); return s[a] + (s[Math.min(a + 1, s.length - 1)] - s[a]) * (x - a); };
@@ -83,25 +85,41 @@ export function market(M, from, to) { // buy and hold the coins equally
   for (let i = from; i < end; i++) { const v = mean(ks.map(k => M.d.price[k][i + 1] / M.d.price[k][from])); o.push(v / last - 1); last = v; } return o;
 }
 
+const tq = f => { const z = 1.96; return z + (z ** 3 + z) / (4 * f) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * f * f) + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * f ** 3); }; // 97.5% t quantile
+const sd = v => { const m = mean(v); return Math.sqrt(v.reduce((a, x) => a + (x - m) ** 2, 0) / (v.length - 1)); };
+// worst fall from a peak: hours of peak, trough and recovery, plus the fall still open at the end
+export function fall(r) { let e = 1, p = 1, pi = 0, o = { dd: 0, from: 0, to: 0 }; r.forEach((x, i) => { e *= 1 + x; if (e > p) { p = e; pi = i + 1; } if (e / p - 1 < o.dd) o = { dd: e / p - 1, from: pi, to: i + 1 }; }); return { ...o, now: e / p - 1, since: pi }; }
+// leave the book for 7 days each time it falls `x` from its peak, then start again with a new peak
+export function stopRule(a, x, cost = 1) { let e = 1, p = 1, off = 0, n = 0; const o = []; a.rets.forEach((r, i) => { if (off > 0) { off--; let y = 0; if (off === 0) { p = e; y = -a.gross[i] * FEE * cost; e *= 1 + y; } o.push(y); return; } e *= 1 + r; let y = r; if (e / p - 1 <= -x) { const c = a.gross[i] * FEE * cost; e *= 1 - c; y = (1 + r) * (1 - c) - 1; off = 168; n++; } p = Math.max(p, e); o.push(y); }); return { ret: total(o), dd: drawdown(o), n }; }
 export function study(M, p, randoms = 300) {
   const a = run(M, p), rr = []; for (let s = 0; s < randoms; s++) rr.push(run(M, { ...p, seed: 1000 + s }).rets);
   const ret = total(a.rets), all = rr.map(total), days = a.rets.length / 24, h = a.rets.length >> 1;
   const beat = (x, v) => v.filter(y => y < x).length / v.length;
   const h1 = total(a.rets.slice(0, h)), h2 = total(a.rets.slice(h));
-  const dA = daily(a.rets), dR = rr.map(daily), ex = dA.map((x, i) => x - mean(dR.map(r => r[i])));
+  const dA = daily(a.rets), dR = rr.map(daily), dM = dA.map((_, i) => mean(dR.map(r => r[i]))), ex = dA.map((x, i) => x - dM[i]);
   let ci = null;
-  if (ex.length >= 10) { // moving blocks of five days
-    const g = rng(7), L = 5, bs = [];
-    for (let b = 0; b < 3000; b++) { let s = 0, c = 0; while (c < ex.length) { const st = g() * ex.length | 0; for (let z = 0; z < L && c < ex.length; z++, c++) s += ex[(st + z) % ex.length]; } bs.push(s / c); }
-    ci = [quantile(bs, .025), quantile(bs, .975)];
+  if (ex.length >= 14) { // moving blocks of five days, widened by a t quantile because there are few blocks
+    const g = rng(7), L = 5, bs = [], nb = ex.length / L;
+    for (let b = 0; b < 2000; b++) { let s = 0, c = 0; while (c < ex.length) { const st = g() * ex.length | 0; for (let z = 0; z < L && c < ex.length; z++, c++) s += ex[(st + z) % ex.length]; } bs.push(s / c); }
+    const half = tq(nb - 1) * sd(bs) * Math.sqrt(nb / (nb - 1)); ci = [mean(ex) - half, mean(ex) + half];
   }
-  const starts = []; if (p.to - p.from > 24 * 4) for (let o = 0; o < 24; o++) starts.push(total(run(M, { ...p, from: p.from + o }).rets));
-  const cr = rr.map(curve), nD = dA.length, band = [];
-  for (let i = 0; i < nD; i++) { const v = cr.map(c => c[i]); band.push([quantile(v, .05), quantile(v, .5), quantile(v, .95)]); }
-  return { ...a, ret, days, dd: drawdown(a.rets), pct: beat(ret, all), rmed: quantile(all, .5), r95: quantile(all, .95), h1, h2,
+  // other start hours; the random books are judged over the same shorter window
+  const books = [a]; if (p.to - p.from > 24 * 4) for (let o = 1; o < 24; o++) books.push(run(M, { ...p, from: p.from + o }));
+  const starts = books.map((b, o) => ({ ret: total(b.rets), pct: beat(total(b.rets), rr.map(r => total(r.slice(o)))) }));
+  const cr = rr.map(curve), band = dA.map((_, i) => { const v = cr.map(c => c[i]); return [quantile(v, .05), quantile(v, .5), quantile(v, .95)]; });
+  const btc = hold(M, 'BTC', p.from, p.to), dB = daily(btc), mA = mean(dA), mB = mean(dB);
+  const beta = dA.reduce((s, x, i) => s + (x - mA) * (dB[i] - mB), 0) / dB.reduce((s, x) => s + (x - mB) ** 2, 0), rest = dA.map((x, i) => x - beta * dB[i]);
+  const pick = f => dB.map((x, i) => i).filter(i => f(dB[i])), grp = ix => ix.length ? { n: ix.length, a: mean(ix.map(i => dA[i])), r: mean(ix.map(i => dM[i])) } : null;
+  const best = [...a.who].sort((x, y) => y[1] - x[1]).map(x => x[0]), f = fall(a.rets), cA = curve(a.rets), cB = curve(btc);
+  const mix = [1, .75, .5].map(w => { let pk = 1, dd = 0; cA.forEach((x, i) => { const v = w * cB[i] + (1 - w) * x; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); }); return { w, ret: w * cB.at(-1) + (1 - w) * cA.at(-1) - 1, dd }; });
+  const med = v => quantile(v, .5), stops = [null, .05, .08, .1].map(x => { const v = books.map(b => x ? stopRule(b, x, p.cost) : { ret: total(b.rets), dd: drawdown(b.rets), n: 0 }); return { x, ret: med(v.map(y => y.ret)), lo: Math.min(...v.map(y => y.ret)), hi: Math.max(...v.map(y => y.ret)), dd: med(v.map(y => y.dd)), n: med(v.map(y => y.n)) }; });
+  let wk = 0, e = 1; const c = [1, ...a.rets.map(x => e *= 1 + x)]; for (let i = 168; i < c.length; i++) wk = Math.min(wk, c[i] / c[i - 168] - 1);
+  return { ...a, ret, days, fall: f, fallBtc: total(btc.slice(f.from, f.to)), pct: beat(ret, all), rmed: med(all), h1, h2,
     p1: beat(h1, rr.map(r => total(r.slice(0, h)))), p2: beat(h2, rr.map(r => total(r.slice(h)))), excess: mean(ex), ci,
-    worst5: dA.length > 5 ? [...dA].sort((x, y) => x - y).slice(0, -5).reduce((s, x) => s * (1 + x), 1) - 1 : null, starts, curve: curve(a.rets), band,
-    btc: hold(M, 'BTC', p.from, p.to), mkt: market(M, p.from, p.to) };
+    worst5: dA.length > 5 ? [...dA].sort((x, y) => x - y).slice(0, -5).reduce((s, x) => s * (1 + x), 1) - 1 : null, starts, curve: cA, band, btc, mkt: market(M, p.from, p.to),
+    beta, hedged: rest.reduce((s, x) => s * (1 + x), 1) - 1, t: mean(rest) / (sd(rest) / Math.sqrt(rest.length)), up: grp(pick(x => x > 0)), down: grp(pick(x => x <= 0)),
+    best: best[0], bestGot: a.who.get(best[0]), no1: total(run(M, { ...p, ban: new Set(best.slice(0, 1)) }).rets),
+    netAvg: mean(a.net), shortShare: a.net.filter(x => x < 0).length / a.net.length, grossAvg: mean(a.gross), grossMax: Math.max(...a.gross), week: a.rets.length >= 168 ? wk : null, day: Math.min(...dA), mix, stops };
 }
 
 // ---------- signals ----------
@@ -144,17 +162,17 @@ export function outcome(M, s, h, asof = M.T) {
   return s.dir * (P[s.i + 1 + h] / P[s.i + 1] - 1) * 1e4;
 }
 // track record of one signal, from events in [from, asof] whose outcome was already known at `asof`
-export function record(M, kind, h, from, asof) {
+export function record(M, kind, h, from, asof, quick = false) { // quick: no interval when the sample already fails the size gate
   const x = signals(M).filter(s => s.kind === kind && s.i >= from && s.i < asof).map(s => [Math.floor((M.d.h0 + s.i) / 24), outcome(M, s, h, asof)]).filter(y => y[1] !== null);
   const v = x.map(y => y[1]); if (!v.length) return { n: 0, days: 0 };
   const r = { n: v.length, days: new Set(x.map(y => y[0])).size, bp: mean(v), hit: v.filter(y => y > 0).length / v.length, ci: null };
-  if (v.length >= 10 && r.days >= 5) { // whole days in circular blocks, widened by a t quantile
+  if (quick ? v.length >= 200 && r.days >= 60 : v.length >= 10 && r.days >= 5) { // whole days in circular blocks, widened by a t quantile
     const d0 = Math.floor((M.d.h0 + from) / 24), nd = Math.floor((M.d.h0 + asof - 1) / 24) - d0 + 1, L = Math.min(nd, Math.floor(h / 24) + 2), S = new Float64Array(nd), N = new Float64Array(nd);
     for (const [day, y] of x) { S[day - d0] += y; N[day - d0]++; }
     const g = rng(11), m = Math.ceil(nd / L), bs = [], bl = []; for (let i = 0; i < nd; i += L) bl.push(N.slice(i, i + L).reduce((a, b) => a + b, 0));
     for (let b = 0; b < 1500; b++) { let s = 0, c = 0; for (let z = 0; z < m; z++) { const st = g() * nd | 0; for (let l = 0; l < L; l++) { s += S[(st + l) % nd]; c += N[(st + l) % nd]; } } if (c) bs.push(s / c); }
     const eff = bl.reduce((a, b) => a + b, 0) ** 2 / bl.reduce((a, b) => a + b * b, 0);
-    if (eff >= 2) { const f = eff - 1, z = 1.96, t = z + (z ** 3 + z) / (4 * f) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * f * f), mu = mean(bs), half = t * Math.sqrt(mean(bs.map(y => (y - mu) ** 2))) * Math.sqrt(eff / (eff - 1)); r.ci = [r.bp - half, r.bp + half]; }
+    if (eff >= 2) { const t = tq(eff - 1), mu = mean(bs), half = t * Math.sqrt(mean(bs.map(y => (y - mu) ** 2))) * Math.sqrt(eff / (eff - 1)); r.ci = [r.bp - half, r.bp + half]; }
   }
   return r;
 }
