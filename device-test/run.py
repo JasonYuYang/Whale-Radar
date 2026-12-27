@@ -334,7 +334,7 @@ def v14():
             if n['resource-id'].endswith('/sub') and n['text'] not in seensub: seensub.append(n['text'])
     shot('v14-scrolled')
     import urllib.request
-    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/claude/widget-1.5/ranking.json'))
+    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/main/ranking.json'))
     want = [e['name'] for e in r['board']] + [e['name'] for e in r['all'] if e['address'] not in [b['address'] for b in r['board']]]
     check('捲到底看得到榜上所有人，順序是 board 在前、其餘照名次', seen == want, [len(seen), len(want), seen, seensub[-3:]])
     vals = [n for n in dump() if n['resource-id'].endswith('/value')]
@@ -360,16 +360,17 @@ def v14():
     v = widget(); tap([n for n in ours() if n['resource-id'].endswith('/title')][0]); time.sleep(3); t = texts(); shot('v14-help')
     for k in range(8):
         sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.3)} 300'); time.sleep(1); t += texts()
-        if '橘色的字是警示' in t: shot('v15-help-flags'); break
+        shot(f'v16-help-{k}')
+        if '這是什麼、怎麼看' in t: break
     check('1.5 說明頁有「橘色的字是警示」', '橘色的字是警示' in t, [x[:20] for x in t][-6:])
-    check('點標題開說明頁：這是什麼、每個數字是什麼、一分鐘怎麼用', all(x in t for x in ('這是什麼、怎麼看', '每個數字是什麼')), t[:6])
+    check('點標題開說明頁：這是什麼、每個數字是什麼、一分鐘怎麼用', all(x in t for x in ('怎麼看這個小工具', '示例', '這是什麼、怎麼看', '每個數字是什麼', '加到主畫面', '一分鐘怎麼用')) and any(x.startswith('同 #1') for x in t), t[:6])
     sh('input keyevent BACK'); time.sleep(1); press(widget()); v, s = wait(fresh, 75)
     check('回桌面按 ↻ 正常', s is not None, [s, one(v, 'head_read')])
 
 def setup():
     widget(); shot('home-before')
     adb('install', '-r', 'device-test/test.apk', check=True)
-    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.5 後放上桌面', s is not None and 'versionName=1.5' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
+    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.6 後放上桌面', s is not None and 'versionName=1.6' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
 
 if __name__ == '__main__':
     booted()
