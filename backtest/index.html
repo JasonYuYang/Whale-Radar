@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>巨鯨跟單回測</title>
+<meta name="claude:search" content="Interactive backtest in Traditional Chinese for copying large Hyperliquid accounts. A person picks a date range and rules, sees the equity line against random picks and BTC, a step-by-step verdict on whether the result could be luck, where the profit came from, the risk taken, the current copied book, and suggestions with facts, reasoning and counter-evidence. Deep green and white, also a copy-trading simulator or whale tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1614);--ink:light-dark(#0c1f1b,#eaf3ef);--soft:light-dark(#4d615b,#a3b8b1);--line:light-dark(#d5dfdb,#29403a);--tint:light-dark(#eef5f1,#13241f);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--good:light-dark(#00705c,#7fd6b9);--bad:light-dark(#b8321c,#ff8f7c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;font-weight:700;line-height:1.2;margin:0;text-wrap:balance}h2{font-size:clamp(24px,3.4vw,34px)}h3{font-size:19px}p{margin:0;max-width:44em}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1180px;margin:auto}.soft{color:var(--soft)}small{font-size:14px}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:6px}:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#top{background:var(--deep);color:#fff}#top h1{font-size:clamp(28px,4.6vw,48px);max-width:20em}#top .soft{color:#c3d9d2}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr));gap:12px;margin-top:22px}.ctl label,.more label{display:grid;gap:4px;font-size:14px;color:#c3d9d2}
+#top input,#top select{width:100%;background:#fff;color:#0c1f1b;border:0;padding:0 10px;color-scheme:light}
+.pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}#top .pre button,#top summary{background:transparent;color:#fff;border:1px solid #6d9a8f;padding:0 14px;cursor:pointer}#top .pre button[aria-pressed=true]{background:var(--lime);color:#00332b;border-color:var(--lime)}
+.more{margin-top:12px}.more summary{display:inline-flex;align-items:center;min-height:44px;border-radius:6px}
+#chart{display:block;width:100%;height:clamp(260px,42vw,400px);margin-top:20px}#chart text{font-size:13px}
+.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,45%),1fr));gap:18px;border-top:1px solid #6d9a8f;margin-top:12px;padding-top:16px}.fig b{display:block;font:700 28px/1.2 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.nav{display:flex;gap:8px;margin-top:16px;overflow-x:auto}#top .nav button{flex:none;background:transparent;color:#fff;border:0;border-bottom:2px solid #6d9a8f;border-radius:0;padding:0 6px;cursor:pointer}.old{opacity:.35}#age.warn{color:#ffb3a5;font-weight:600}
+#note:empty{display:none}#note{margin-top:12px;color:var(--lime)}
+</style>
+<section id="top" class="band"><div class="in">
+<h1 id="title">巨鯨跟單回測</h1><p id="age" style="margin-top:10px"></p><p id="sub" class="soft" role="status">正在載入帳戶紀錄…</p>
+<div class="nav" id="nav"><button data-to="ok">可信嗎</button><button data-to="src">賺賠來源</button><button data-to="risk">風險</button><button data-to="sug">建議</button><button data-to="bk">目前部位</button><button data-to="lim">限制</button></div>
+<div class="ctl"><label>開始日期（UTC）<input type="date" id="from"></label><label>結束日期（UTC）<input type="date" id="to"></label><label>跟前幾名<select id="n"><option>3<option selected>6<option>10<option>20</select></label><label>本金（美元）<input id="cap" type="number" min="1000" step="1000" value="100000" inputmode="numeric"></label></div>
+<div class="pre" id="pre"></div>
+<details class="more"><summary>更多規則</summary><div class="ctl"><label>依過去幾天評分<select id="look"><option value="7">7 天<option value="10">10 天<option value="14" selected>14 天<option value="21">21 天</select></label><label>多久重選一次<select id="every"><option value="1" selected>每天<option value="3">3 天<option value="7">7 天</select></label><label>跟單延遲<select id="delay"><option value="1" selected>1 小時<option value="4">4 小時<option value="12">12 小時<option value="24">24 小時</select></label><label>交易成本<select id="cost"><option value="1" selected>單邊 6.5 bp<option value="2">2 倍<option value="3">3 倍</select></label><label>每天幾點開始（UTC）<select id="hour"></select></label></div></details>
+<p id="note" role="status"></p>
+<svg id="chart" role="img" aria-label="跟單組合、隨機選人與 BTC 的淨值"></svg>
+<div class="fig" id="fig"></div>
+</div></section>
+
+<style>
+.why{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(20px,4vw,56px)}@media(max-width:800px){.why{grid-template-columns:minmax(0,1fr)}}
+.steps{list-style:none;margin:0;padding:0}.steps li{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line)}.tag{font-weight:600;color:var(--bad)}.tag.ok{color:var(--good)}.tag.na{color:var(--soft)}
+#tries:not(:empty){margin-top:14px}.btn{background:var(--deep);color:#fff;border:0;padding:0 18px;cursor:pointer}
+</style>
+<section id="ok" class="band"><div class="in why"><div><h2 id="vh">這個結果可信嗎？</h2><p id="vp" style="margin-top:12px"></p><p id="tries" class="soft"></p><button id="copy" class="btn" style="margin-top:16px">複製摘要</button> <small id="copied" role="status"></small></div><ol class="steps" id="steps"></ol></div></section>
+
+<style>
+#src{background:var(--tint)}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:clamp(24px,4vw,56px);margin-top:20px}.bar{display:grid;grid-template-columns:5.6em minmax(0,1fr) 4.6em;gap:10px;align-items:center;padding:5px 0}.bar span:last-child{text-align:end;font-variant-numeric:tabular-nums}.trk{position:relative;height:18px}.trk i{position:absolute;inset-block:0;background:var(--good)}.trk i.neg{background:var(--bad)}.trk::after{content:"";position:absolute;inset-block:-4px;inset-inline-start:var(--z);width:1px;background:var(--ink)}
+</style>
+<section id="src" class="band"><div class="in"><h2 id="sh">賺賠從哪裡來</h2><p id="sp" style="margin-top:10px"></p><div class="two"><div><h3>各檔幣的貢獻</h3><div id="coins" style="margin-top:10px"></div></div><div><h3>做多、做空與成本</h3><div id="parts" style="margin-top:10px"></div><h3 style="margin-top:26px">BTC 漲的日子和跌的日子</h3><p id="ud" style="margin-top:8px"></p></div></div></div></section>
+<section id="risk" class="band"><div class="in"><h2 id="kh">風險有多大</h2><p id="kp" style="margin-top:10px"></p><div class="two"><div><h3>回撤到一定程度就停 7 天</h3><table><thead><tr><th>停損線<th>報酬<th>最大回撤</tr></thead><tbody id="stops"></tbody></table><p class="soft" style="margin-top:10px"><small>24 個起跑時刻的中位數，括號是最差和最好。這是看過資料才算的比較，不代表哪條線最好。</small></p></div><div><h3>如果你本來就持有 BTC</h3><table><thead><tr><th>資金分配<th>報酬<th>最大回撤</tr></thead><tbody id="mix"></tbody></table><p class="soft" style="margin-top:10px"><small>期初分配一次，中途不調整。</small></p></div></div></div></section>
+<style>
+#sug{background:var(--tint)}.asof{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:18px 0}.asof label{display:grid;gap:4px;font-size:14px}.asof input,.asof select,.asof button{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:0 12px}.asof button{cursor:pointer}
+.card{background:var(--bg);border-radius:10px;padding:clamp(16px,2.4vw,26px);margin-top:14px}.card header{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}.card header b{font:700 24px "Inter Tight",Inter,sans-serif}.card h3{margin-top:6px}.card dl{margin:14px 0 0}.card dt{font-weight:600;margin-top:12px}.card dd{margin:2px 0 0}.card ul{margin:4px 0 0;padding-left:1.2em}.card summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--good)}
+.ends{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px 24px;border-top:1px solid var(--line);margin-top:16px;padding-top:14px}.ends b{display:block;font-size:14px;color:var(--soft);font-weight:400}.card summary{list-style-position:inside}.new{color:var(--good);font-weight:600}#same>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;margin-top:14px}a{color:inherit;text-underline-offset:3px}
+</style>
+<section id="sug" class="band"><div class="in"><h2>系統當時會給什麼建議</h2><p style="margin-top:10px">選一個時間點，只用那一刻之前的資料產生建議。這是通則，不是針對你個人的投資建議。</p>
+<div class="asof"><label>日期（UTC）<input type="date" id="ad"></label><label>時刻<select id="ah"></select></label><button id="latest">資料最新時刻</button><button id="crash">BTC 跌最快的一天</button></div>
+<p id="sumline" role="status"></p><p id="ended" style="margin-top:6px"></p><div id="cards"></div><h3 style="margin-top:34px">照這套建議走，之後 24 小時怎麼了</h3><p id="scp" style="margin-top:8px"></p><table class="stack"><thead><tr><th>建議類別<th>次數<th>之後平均<th>上漲比例<th>途中最低（中位數）</tr></thead><tbody id="sc"></tbody></table></div></section>
+
+<style>
+table{border-collapse:collapse;width:100%;margin-top:16px;font-variant-numeric:tabular-nums}th,td{text-align:start;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:14px;color:var(--soft);font-weight:400}
+@media(max-width:700px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}}
+</style>
+<section class="band"><div class="in"><h2>各種訊號在這段期間的成績</h2><p style="margin-top:10px">每次出現訊號，1 小時後順著方向進場、持有 24 小時。未扣約 13 bp 的來回成本。擁擠是跟隨多數人的方向，兩個急跌類都是買進。</p><table class="stack"><thead><tr><th>訊號<th>次數<th>平均<th>95% 區間<th>能用來建議開倉嗎</tr></thead><tbody id="sigs"></tbody></table></div></section>
+<section id="bk" class="band" style="background:var(--tint)"><div class="in"><h2>跟單組合期末的部位</h2><p id="bp" style="margin-top:10px"></p><table class="stack"><thead><tr><th>幣<th>方向與比例<th>金額<th>24 小時前<th>哪些帳戶造成</tr></thead><tbody id="book"></tbody></table><h2 style="margin-top:44px">為什麼跟這幾個帳戶</h2><p id="rp" style="margin-top:10px"></p><table class="stack"><thead><tr><th>帳戶<th>名次<th>評分期<th>主要部位<th>對組合貢獻<th>入選理由</tr></thead><tbody id="ros"></tbody></table><p id="drop" class="soft" style="margin-top:12px"></p></div></section>
+<style>#lim{background:var(--deep);color:#fff}#lim ul{padding-left:1.2em;margin:12px 0 0;max-width:46em}#lim li{margin-top:6px}</style>
+<section id="lim" class="band"><div class="in"><h2>看結果前要知道</h2><ul><li id="lx"></li><li>帳戶和 12 檔幣都是用 2026 年 12 月 27 日的資料挑的，表現差到退出的帳戶不在裡面，所以結果偏樂觀。</li><li>許多帳戶成交太多，抓不到完整紀錄；缺資料的時段不納入。</li><li>只看得到 Hyperliquid 主要永續合約，看不到其他交易所的對沖。</li><li>沒有計算大額下單的市場衝擊。本金越大，實際結果越差。</li><li>Hyperliquid 的服務條款排除美國人。本頁只供研究，不會下單。</li></ul></div></section>
+<script type="module">
+{
+const $ = i => document.getElementById(i), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const sg = (x, d = 1) => (+x.toFixed(d) < 0 ? '−' : '+') + Math.abs(x).toFixed(d), pc = (x, d = 1) => sg(x * 100, d) + '%', money = x => '$' + Math.round(x).toLocaleString('en-US'), short = a => a.slice(0, 6) + '…' + a.slice(-4);
+const who = a => `<a href="https://app.hyperliquid.xyz/explorer/address/${esc(a)}" target="_blank" rel="noopener">${esc(short(a))}</a>`;
+let info, last, seen = new Set(), seq = 0, ask, wait4, tryT;
+const slow = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Error('timeout')), 45000))]);
+// worker first; the same code on the page when a worker cannot start
+async function direct() { const c = await import('./core.js'), out = await c.init(); return { info: out, ask: async m => { await new Promise(r => setTimeout(r, 30)); return c.handle(m); } }; }
+function viaWorker() { return new Promise((ok, no) => { let w; try { w = new Worker('./worker.js', { type: 'module' }); } catch (e) { return no(e); }
+  const wait = new Map(); let id = 0; w.onerror = e => no(e); w.onmessage = e => { const p = wait.get(e.data.id); wait.delete(e.data.id); e.data.err ? p[1](Error(e.data.err)) : p[0](e.data.out); };
+  const send = m => new Promise((a, b) => { wait.set(++id, [a, b]); w.postMessage({ id, ...m }); }); send({ type: 'init' }).then(i => ok({ info: i, ask: send }), no); }); }
+const FIELDS = [['n', 'n'], ['l', 'look'], ['e', 'every'], ['d', 'delay'], ['c', 'cost'], ['h', 'hour']];
+function saveHash() { history.replaceState(null, '', '#t-' + [$('from').value.replace(/-/g, ''), $('to').value.replace(/-/g, ''), ...FIELDS.map(f => f[0] + $(f[1]).value)].join('-')); }
+function readHash() { const m = location.hash.match(/^#t-(\d{8})-(\d{8})((?:-[nledch]\d+)*)$/); if (!m) return false; const d = x => x.slice(0, 4) + '-' + x.slice(4, 6) + '-' + x.slice(6); $('from').value = d(m[1]); $('to').value = d(m[2]); for (const q of m[3].split('-').filter(Boolean)) { const f = FIELDS.find(z => z[0] === q[0]), e = $(f[1]), was = e.value; e.value = q.slice(1); if (!e.value) e.value = was; } return true; }
+const iso = i => new Date((info.h0 + i) * 36e5).toISOString().slice(0, 10), idx = (d, h) => Date.parse(d + 'T00:00:00Z') / 36e5 + +h - info.h0;
+const PRE = [['整段', 0], ['前半', 1], ['後半', 2], ['最近 14 天', 3], ['大跌那 7 天', 4]];
+function preset(k) { const lo = 337, hi = info.T, m = lo + Math.floor((hi - lo) / 48) * 24; $('hour').value = 14; $('look').value = 14;
+  const [a, b] = k === 0 ? [lo, hi] : k === 1 ? [lo, m] : k === 2 ? [m, hi] : k === 3 ? [hi - 336, hi] : [info.crash - 120, info.crash + 48]; $('from').value = iso(a); $('to').value = iso(b - 1); go(k); }
+function params() { const look = +$('look').value, min = look * 24 + 1; let from = idx($('from').value, $('hour').value), to = Math.min(info.T, idx($('to').value, 24)), note = '';
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return { note: '請選開始和結束日期。' };
+  if (from < min) { while (from < min) from += 24; note = `評分需要先看 ${look} 天，所以從 ${iso(from)} 開始。`; $('from').value = iso(from); }
+  if (to - from < 72) return { note: '區間至少要 3 天，而且結束日要晚於開始日。' }; if (to - from < 336) note += '區間少於 14 天，結果很容易受單一事件影響。';
+  return { p: { from, to, look, n: +$('n').value, every: +$('every').value, delay: +$('delay').value, cost: +$('cost').value }, note }; }
+async function go(k = -1) { clearTimeout(wait4); clearTimeout(tryT); [...$('pre').children].forEach((b, i) => b.setAttribute('aria-pressed', i === k)); const { p, note } = params(); $('note').textContent = note || ''; const old = v => ['chart', 'fig', 'ok', 'src', 'risk', 'bk'].forEach(i => $(i).classList.toggle('old', v));
+  if (!p) { seq++; old(true); $('title').textContent = '請調整日期區間'; $('sub').textContent = '下方仍是上一次的結果。'; return; }
+  const me = ++seq; old(true); $('sub').textContent = '計算中：同一段期間再隨機選人 1,000 次來比較…'; try { saveHash(); } catch {}
+  try { const r = await slow(ask({ type: 'test', p })); if (me !== seq) return; last = { r, p }; old(false); show(); tryT = setTimeout(() => { seen.add(JSON.stringify(p)); tries(); }, 4000); } catch (e) { if (me !== seq) return; console.error(e); $('sub').textContent = '計算沒有完成，請重新整理頁面再試。'; } }
+const later = () => { clearTimeout(wait4); wait4 = setTimeout(() => go(), 700); };
+function tries() { $('tries').textContent = seen.size > 1 ? `你已經看過 ${seen.size} 種設定。試越多，越容易碰巧找到好看的結果，所以最好的那個要打折看。` : ''; }
+const bar = (rows, m) => { const lo = Math.min(0, ...rows.map(r => r[1])), hi = Math.max(0, ...rows.map(r => r[1])), w = hi - lo || 1, z = -lo / w * 100; return rows.map(r => `<div class="bar"><span>${esc(r[0])}</span><span class="trk" style="--z:${z}%"><i class="${r[1] < 0 ? 'neg' : ''}" style="left:${r[1] < 0 ? z + r[1] / w * 100 : z}%;width:${Math.abs(r[1]) / w * 100}%"></i></span><span>${pc(r[1])}</span></div>`).join(''); };
+function show() { const { r, p } = last, v = r.verdict, cap = Math.max(0, +$('cap').value || 0), day = i => iso(p.from + i).slice(5).replace('-', '/');
+  $('title').textContent = v.all ? `這段期間跟單 ${pc(r.ret)}，通過目前能做的檢查` : r.ret > 0 ? `這段期間跟單賺 ${(r.ret * 100).toFixed(1)}%，但還不能證明有效` : `這段期間跟單虧 ${Math.abs(r.ret * 100).toFixed(1)}%`;
+  $('sub').textContent = `${iso(p.from)} 至 ${iso(p.to - 1)}，跟前 ${p.n} 名，已扣手續費、滑價和資金費。灰帶是 90% 的隨機選人結果。`;
+  $('fig').innerHTML = [[money(cap * (1 + r.ret)), `${money(cap)} 的期末金額`], [pc(r.fall.dd), `最大回撤，${day(r.fall.from)} 至 ${day(r.fall.to)}`], [(r.pct * 100).toFixed(1) + '%', '勝過的隨機選人比例'], [pc(r.btcRet), '同期 BTC'], [sg(r.netAvg * 100, 0) + '%', `平均淨部位，${r.netAvg < 0 ? '偏空' : '偏多'}`]].map(x => `<div><b>${x[0]}</b><small class="soft">${x[1]}</small></div>`).join('');
+  $('vh').textContent = `${v.of} 項能判定的檢查，${v.n} 項通過`; $('vp').textContent = v.all ? '資料仍然太短。下一步是用之後的新資料再驗證一次。' : '只要有一項沒過，就不該把這個報酬當成未來會重現的證據。'; tries();
+  $('steps').innerHTML = v.steps.map(s => `<li><span class="tag ${s.ok === null ? 'na' : s.ok ? 'ok' : ''}">${s.ok === null ? '無法判定' : s.ok ? '通過' : '沒通過'}</span><div><h3>${esc(s.q)}</h3><p>${esc(s.a)}</p></div></li>`).join('');
+  const cs = info.coins.map((c, k) => [c, r.coin[k]]).sort((a, b) => b[1] - a[1]), big = cs[0], bad = cs.at(-1);
+  $('sh').textContent = r.ret > 0 ? `${big[0]} 貢獻最多，拿掉最好的帳戶只剩 ${pc(r.no1)}` : `${bad[0]} 虧最多`;
+  $('sp').innerHTML = `貢獻最大的帳戶是 ${who(r.best)}，占 ${esc(pc(r.bestGot))}（未扣成本）。獲利越集中在一檔幣或一個人，越可能是運氣。`;
+  $('coins').innerHTML = bar(cs); $('parts').innerHTML = bar([['做多', r.long], ['做空', r.short], ['交易成本', -r.fee], ['資金費', -r.fund]]);
+  const g = (x, t) => x ? `BTC ${t}的 ${x.n} 天，跟單平均每天 ${pc(x.a, 2)}，隨機選人 ${pc(x.r, 2)}。` : ''; $('ud').textContent = g(r.up, '上漲') + g(r.down, '下跌') + (r.up && r.down ? (r.up.a < r.up.r && r.down.a > r.down.r ? '只在下跌日領先，代表這份名單比較像偏空的部位，不一定是選人準。' : r.up.a > r.up.r && r.down.a > r.down.r ? '漲跌兩種日子都領先，比較不像只靠方向。' : r.up.a > r.up.r ? '只在上漲日領先，比較像偏多的部位。' : '兩種日子都落後隨機選人。') : '');
+  $('kh').textContent = r.fall.now < -.005 ? `期末仍比高點低 ${Math.abs(r.fall.now * 100).toFixed(1)}%` : '期末在歷史高點附近';
+  $('kp').textContent = `最大回撤 ${pc(r.fall.dd)}，發生在 ${day(r.fall.from)} 至 ${day(r.fall.to)}，當時 BTC ${pc(r.fallBtc)}。最差的一天 ${pc(r.day)}${r.week === null ? '' : `，最差的 7 天 ${pc(r.week)}`}。總部位平均是本金的 ${r.grossAvg.toFixed(2)} 倍，最高 ${r.grossMax.toFixed(2)} 倍。`;
+  $('stops').innerHTML = r.stops.map(x => `<tr><td>${x.x ? `−${x.x * 100}%` : '不停損'}<td>${pc(x.ret)}<br><small class="soft">（${pc(x.lo)} 至 ${pc(x.hi)}）</small><td>${pc(x.dd)}</tr>`).join('');
+  $('mix').innerHTML = r.mix.map(x => `<tr><td>${x.w === 1 ? '全部 BTC' : `BTC ${x.w * 100}%、跟單 ${100 - x.w * 100}%`}<td>${pc(x.ret)}<td>${pc(x.dd)}</tr>`).join('');
+  $('sigs').innerHTML = r.signals.map(s => `<tr><td data-l="訊號"><b>${esc(s.name)}</b><td data-l="次數">${s.n.toLocaleString('en-US')}<td data-l="平均">${s.n ? sg(s.bp, 0) + ' bp' : '沒有'}<td data-l="95% 區間">${s.ci ? sg(s.ci[0], 0) + ' 至 ' + sg(s.ci[1], 0) : '算不出'}<td data-l="能開倉嗎">${s.kind === 'crowd' ? '不用來決定方向' : s.pass ? '通過門檻，需人工複核' : (s.n < 200 || s.days < 60 ? '資料還不夠：' : '沒通過：') + esc(s.why)}</tr>`).join('');
+  const b = r.book; $('bp').textContent = `${b.at}（UTC）把 ${p.n} 個帳戶的部位平均後：總部位 ${(b.gross * 100).toFixed(0)}%，淨部位 ${sg(b.net * 100, 0)}%。這是模擬結果，不是建議你照買。`;
+  $('book').innerHTML = b.rows.map(x => `<tr><td data-l="幣"><b>${esc(x.coin)}</b><td data-l="方向與比例">${x.w > 0 ? '做多' : '做空'} ${Math.abs(x.w * 100).toFixed(1)}%<td data-l="金額">${money(Math.abs(cap * x.w))}<td data-l="24 小時前">${x.was === null ? '沒有資料' : Math.abs(x.was) < .005 ? '沒有部位' : (x.was > 0 ? '多 ' : '空 ') + Math.abs(x.was * 100).toFixed(1) + '%'}<td data-l="造成的帳戶">${x.long} 個做多、${x.short} 個做空${x.long + x.short === 1 ? '，只靠一個帳戶' : x.long && x.short ? '，部分互相抵消' : ''}</tr>`).join('') || '<tr><td colspan="5">期末沒有部位</tr>';
+  const o = r.roster; $('rp').textContent = `最後一次選人是 ${o.at}（UTC），當時有 ${o.pool} 個帳戶資料足夠、可以評分。評分是每日平均報酬除以波動，賺得穩的排前面。`;
+  $('ros').innerHTML = o.rows.map(x => `<tr><td data-l="帳戶">${who(x.who)}<td data-l="名次">${x.place}<td data-l="評分期">${pc(x.ret)}<td data-l="主要部位">${x.w.map(w => `${esc(w[0])} ${w[1] > 0 ? '多' : '空'} ${Math.abs(w[1]).toFixed(1)} 倍`).join('、') || '幾乎空手'}<td data-l="對組合貢獻">${pc(x.got)}<td data-l="入選理由">${o.look} 天中 ${x.win} 天賺錢。${x.isNew ? `這次新選入，排第 ${x.place}` : `原本就在名單，仍在前 ${Math.round(p.n * 1.67)} 名內所以保留`}</tr>`).join('');
+  $('drop').textContent = o.dropped.length ? '這次換掉：' + o.dropped.map(x => `${short(x.who)}（${x.place ? '掉到第 ' + x.place + ' 名' : '資料不足或幾乎沒有部位'}）`).join('、') : '這次沒有換人。'; draw(); }
+function draw() { if (!last) return; const { r, p } = last, s = $('chart'), W = s.clientWidth, H = s.clientHeight, n = r.curve.length; s.setAttribute('viewBox', `0 0 ${W} ${H}`); const L = 40, B = 28, RR = 104;
+  const A = [1, ...r.curve], b = [1, ...r.btc], bd = [[1, 1, 1], ...r.band], all = [...A, ...b, ...bd.flat()], lo = Math.min(...all), hi = Math.max(...all), x = i => L + i / n * (W - L - RR), y = v => 12 + (hi - v) / (hi - lo || 1) * (H - B - 20);
+  const path = v => v.map((q, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(q).toFixed(1)).join(''), step = [.02, .05, .1, .2, .5, 1].find(q => (hi - lo) / q <= 6) || 2, g = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g.push(v);
+  const lab = [[A[n], `跟單 ${(A[n] * 100).toFixed(0)}`, '#fff', 600], [bd[n][1], `隨機中位 ${(bd[n][1] * 100).toFixed(0)}`, '#c3d9d2', 400], [b[n], `BTC ${(b[n] * 100).toFixed(0)}`, '#ff9c8b', 400]].map(q => [y(q[0]), ...q.slice(1)]).sort((a, c) => a[0] - c[0]); for (let i = 1; i < 3; i++) lab[i][0] = Math.max(lab[i][0], lab[i - 1][0] + 18); const over = lab[2][0] - (H - B); if (over > 0) { lab[2][0] -= over; for (let i = 1; i >= 0; i--) lab[i][0] = Math.min(lab[i][0], lab[i + 1][0] - 18); }
+  const tick = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L - RR) / 80)))), xs = []; for (let i = 0; i <= n; i += tick) xs.push(i);
+  s.innerHTML = g.map(v => `<line x1="${L}" x2="${W - RR}" y1="${y(v)}" y2="${y(v)}" stroke="#2a6a5e"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" fill="#c3d9d2">${Math.round(v * 100)}</text>`).join('') + `<path d="${path(bd.map(q => q[2]))}${bd.map((q, i) => `L${x(n - i).toFixed(1)} ${y(bd[n - i][0]).toFixed(1)}`).join('')}Z" fill="#cfe0da" fill-opacity=".2"/><path d="${path(bd.map(q => q[1]))}" fill="none" stroke="#c3d9d2" stroke-width="1.5"/><path d="${path(b)}" fill="none" stroke="#ff9c8b" stroke-width="1.5" stroke-dasharray="5 4"/><path d="${path(A)}" fill="none" stroke="#e6f5c8" stroke-width="3.5" stroke-linejoin="round"/>` + lab.map(q => `<text x="${W - RR + 10}" y="${q[0] + 4}" fill="${q[2]}" font-weight="${q[3]}">${q[1]}</text>`).join('') + xs.map(i => `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" fill="#c3d9d2">${iso(p.from + i * 24).slice(5).replace('-', '/')}</text>`).join('');
+  s.setAttribute('aria-label', `起始 100，跟單期末 ${(A[n] * 100).toFixed(0)}，隨機中位 ${(bd[n][1] * 100).toFixed(0)}，BTC ${(b[n] * 100).toFixed(0)}`); }
+const LV = { trade: '可人工複核', risk: '風險檢查', review: '複查理由', watch: '只觀察' }; let aseq = 0;
+const card = (q, open) => `<article class="card"><header><b>${esc(q.coin)}</b><span>${LV[q.level]}</span><span class="soft">${q.price.toLocaleString('en-US', { maximumSignificantDigits: 5 })} 美元</span>${q.was === 'new' ? '<span class="new">新出現</span>' : q.was === 'changed' ? '<span class="new">和昨天不同</span>' : ''}</header><h3>${esc(q.act)}</h3><p>理由：${esc(q.why)}。</p>
+<details ${open ? 'open' : ''}><summary>看事實與推理</summary>${q.was === 'changed' ? `<p>24 小時前的建議：${esc(q.before)}</p>` : ''}<dl><dt>發生了什麼</dt><dd><ul>${q.facts.map(f => `<li>${esc(f.t)}　${f.who ? who(f.who) + ' ' : ''}${esc(f.text)}</li>`).join('')}${q.more > 0 ? `<li>另有 ${q.more} 筆較小的大戶動作</li>` : ''}</ul></dd>${q.steps.map(s => `<dt>${esc(s.q)}</dt><dd>${s.list ? `<ul>${s.list.map(l => `<li><b>${esc(l.kind)}</b>：${esc(l.text)}。${l.kind === '擁擠' ? '' : `<span class="tag ${l.pass ? 'ok' : ''}">${l.pass ? '通過' : '沒通過'}</span>`}${l.pass ? '' : `${l.kind === '擁擠' ? '' : '，'}${esc(l.why)}`}</li>`).join('')}</ul>` : esc(s.a)}</dd>`).join('')}<dt>反對證據</dt><dd>${esc(q.against.join('；'))}。</dd></dl>
+<div class="ends"><div><b>建議新開部位</b>${q.size ? `最多本金的 ${(q.size * 100).toFixed(1)}%` : `0%。若日後通過門檻，依波動計算的上限是 ${(q.cap * 100).toFixed(1)}%`}</div><div><b>什麼會改變結論</b>${esc(q.change)}</div><div><b>何時作廢</b>${esc(q.drop)}；最晚 ${esc(q.until)}</div><div><b>事後結果</b>${q.after ? `之後 24 小時 ${pc(q.after.ret)}，最低 ${pc(q.after.low)}` : '還沒有資料'}</div></div></details></article>`;
+async function advise(i) { i = Math.max(360, Math.min(info.T, i)); if (!Number.isFinite(i)) return; $('ad').value = iso(i); $('ah').value = (info.h0 + i) % 24; const me = ++aseq; $('sumline').textContent = '整理訊號中…'; $('cards').classList.add('old'); let a; try { a = await slow(ask({ type: 'advise', p: { asof: i } })); } catch (e) { if (me === aseq) $('sumline').textContent = '計算沒有完成，請重新整理頁面再試。'; return; } if (me !== aseq) return; $('cards').classList.remove('old');
+  const c = a.cards, t = c.filter(q => q.trade).length, fresh = c.filter(q => q.was !== 'same'), same = c.filter(q => q.was === 'same'); $('sumline').innerHTML = `<b>${iso(i)} ${String((info.h0 + i) % 24).padStart(2, '0')}:00：${c.length ? `${c.length} 檔幣有訊號，${t ? t + ' 檔可進入人工複核' : '沒有一檔達到建議開倉的標準'}。</b>` : '過去 24 小時沒有訊號，不需要動作。</b>'}${a.quiet.length ? ` 沒有觸發：${a.quiet.map(esc).join('、')}。` : ''}`;
+  $('ended').textContent = `和 24 小時前相比：${fresh.length} 檔新出現或改變，${same.length} 檔不變` + (a.ended.length ? `；已解除：${a.ended.map(x => x.coin).join('、')}。` : '。');
+  $('cards').innerHTML = fresh.map((q, z) => card(q, z < 1)).join('') + (same.length ? `<details id="same" ${fresh.length ? '' : 'open'}><summary>不變的 ${same.length} 檔：${same.map(q => esc(q.coin)).join('、')}</summary>${same.map(q => card(q, false)).join('')}</details>` : '');
+  const s = a.score, rk = s.rows.find(x => x.level === 'risk'); $('scp').textContent = s.days ? `從 11 月起每天重播一次建議，共 ${s.days} 天，只算到這個時間點。${rk.n >= 20 ? `風險檢查之後，價格平均${rk.ret > 0 ? '漲' : '跌'} ${Math.abs(rk.ret * 100).toFixed(1)}%，途中最低的中位數是 ${pc(rk.low)}，平時是 ${pc(s.all.low)}。${rk.ret > 0 ? '所以它的用途是確認保證金撐得住，不是預測續跌。' : ''}` : ''}` : '這個時間點之前還沒有可以對照的結果。';
+  $('sc').innerHTML = [...s.rows.map(x => [LV[x.level], x]), ['所有幣、所有日子', s.all]].map(([n, x]) => `<tr><td data-l="建議類別"><b>${n}</b><td data-l="次數">${x.n}<td data-l="之後平均">${x.n ? pc(x.ret) : '沒有發出過'}<td data-l="上漲比例">${x.n ? Math.round(x.up * 100) + '%' : '無'}<td data-l="途中最低">${x.n ? pc(x.low) : '無'}</tr>`).join(''); }
+function summary() { const { r, p } = last; return [`巨鯨跟單回測 ${iso(p.from)} 至 ${iso(p.to - 1)}（UTC）`, `規則：依過去 ${p.look} 天評分，跟前 ${p.n} 名，每 ${p.every} 天重選，延遲 ${p.delay} 小時，成本 ${p.cost} 倍`, `報酬 ${pc(r.ret)}，最大回撤 ${pc(r.fall.dd)}，同期 BTC ${pc(r.btcRet)}，平均淨部位 ${sg(r.netAvg * 100, 0)}%`, '', `檢查：${r.verdict.of} 項能判定，${r.verdict.n} 項通過`, ...r.verdict.steps.map(s => `- ${s.ok === null ? '無法判定' : s.ok ? '通過' : '沒通過'}：${s.q}${s.a}`), '', '限制：帳戶和幣是用 2026-12-27 的資料挑的，結果偏樂觀；看不到其他交易所的對沖；未計市場衝擊。只供研究，不是投資建議。'].join('\n'); }
+$('hour').innerHTML = $('ah').innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join(''); $('hour').value = 14;
+$('pre').innerHTML = PRE.map(p => `<button type="button" aria-pressed="false">${p[0]}</button>`).join('');
+try { let x; try { x = await slow(viaWorker()); } catch { x = await direct(); } info = x.info; ask = x.ask;
+  for (const i of ['from', 'to', 'ad']) { $(i).min = iso(i === 'ad' ? 360 : 169); $(i).max = iso(info.T - (i === 'ad' ? 0 : 1)); }
+  $('lx').textContent = `可選期間是 ${iso(169)} 至 ${iso(info.T - 1)}。交易所不提供活躍帳戶更早的完整成交，所以無法回測更久以前。`;
+  [...$('pre').children].forEach((b, k) => b.onclick = () => preset(k)); for (const i of ['from', 'to', 'n', 'look', 'every', 'delay', 'cost', 'hour']) $(i).onchange = later;
+  $('nav').onclick = e => { const t = e.target.dataset.to; if (t) $(t).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+  $('copy').onclick = async () => { if (!last) return; try { await navigator.clipboard.writeText(summary()); $('copied').textContent = '已複製'; } catch { $('copied').textContent = '這個瀏覽器不允許複製'; } };
+  const age = Math.floor(Date.now() / 36e5) - info.h0 - info.T; $('age').textContent = `資料截至 ${iso(info.T)} ${String((info.h0 + info.T) % 24).padStart(2, '0')}:00（UTC）${age >= 36 ? `，已經是 ${Math.floor(age / 24)} 天前。只能用來回測，不能當成現在的訊號。` : age > 0 ? `，${age} 小時前` : ''}`; $('age').classList.toggle('warn', age >= 36); $('cap').oninput = () => last && show();
+  $('ad').onchange = $('ah').onchange = () => advise(idx($('ad').value, $('ah').value)); $('latest').onclick = () => advise(info.T); $('crash').onclick = () => advise(info.crash);
+  const ro = new ResizeObserver(draw); ro.observe($('chart')); if (readHash()) go(); else preset(0); advise(info.T);
+  addEventListener('hashchange', () => { if (readHash()) go(); });
+} catch (e) { $('sub').textContent = '資料載入失敗，請重新整理頁面。'; console.error(e); }
+}
+</script></body></html>
