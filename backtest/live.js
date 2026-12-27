@@ -45,7 +45,7 @@ export const emptyState = data => ({ v: 1, last: data.h0 + data.T - 1, px: null,
 export async function collect({ api, data, state, now, clock = () => now, maxHours = 48, maxPages = 12, each = async (items, fn) => { for (const x of items) await fn(x); }, slots = 12 }) {
   const { coins, accounts, h0, T } = data, K = coins.length, base = h0 + T, boot = !state, st = structuredClone(state || emptyState(data));
   const first = st.last + 1, done = Math.floor(now / HOUR) - 1; let to = Math.min(done, first + maxHours - 1), n = to - first + 1;
-  const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, pages: 0, failed: 0, capped: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
+  const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, failed: 0, capped: 0, lost: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
   if (n <= 0) return { hours: [], state: st, stats };
   // prices at the end of each hour (the next hour's open) and the funding stamped there; without these no hour can be written
   const open = [], fund = [];
@@ -67,21 +67,20 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
   await each(accounts.map((_, r) => r), async r => {
     const a = accounts[r], fresh = st.at[r] === null;
     try {
-      if (!fresh && st.at[r] === st.last && n <= 2) {      // one or two hours behind: when the holdings are unchanged, skip the fills
-        const now12 = holding(await api.state(a), coins);
-        if (same(now12, st.pos[r])) { got[r] = hours.map(() => st.pos[r]); stats.quick++; return; }
-      }
-      // A new account: holdings first, then every fill up to this moment. A coin with any fill starts from that fill's startPosition,
-      // so a trade made after the hour ended, or between the two calls, cannot leak into the starting point.
-      const cur = fresh ? holding(await api.state(a), coins) : null;
+      // Holdings first, then every fill up to this moment. Asked in this order, a trade made between the two calls shows up as a fill.
+      const cur = holding(await api.state(a), coins);
+      if (!fresh && st.at[r] === st.last && n <= 2 && same(cur, st.pos[r])) { got[r] = hours.map(() => st.pos[r]); stats.quick++; return; }   // one or two hours behind and nothing moved: skip the fills
       // An account that hit the page limit last time carries on from its last fill, with the holdings as they were after it.
-      const res = st.res[r], from = fresh ? first : st.at[r] + 1, f = await allFills(api, a, res ? res[0] : from * HOUR, fresh ? clock() : (to + 1) * HOUR - 1, maxPages); stats.read++;
-      let start = fresh ? null : res ? res[1] : st.pos[r];
-      if (fresh) { const firstOf = new Map(); for (const x of [...f.fills].sort((x, y) => x.time - y.time)) if (!firstOf.has(x.coin)) firstOf.set(x.coin, +x.startPosition); start = coins.map((c, k) => firstOf.has(c) ? firstOf.get(c) : cur[k]); if (seam) { seam.pos[r] = start; st.rec[r] = start; } }
+      const res = st.res[r], from = fresh ? first : st.at[r] + 1, f = await allFills(api, a, res ? res[0] : from * HOUR, clock(), maxPages); stats.read++;
+      // The exchange serves only an account's latest 10,000 fills. With that many since we last knew it, older fills may be out of reach:
+      // nothing is known up to the hour of the first fill we can see, and from there the account starts again like a new one (as in the study).
+      const lost = !res && f.fills.length >= 9900 ? Math.floor(Math.min(...f.fills.map(x => x.time)) / HOUR) : null, anew = fresh || lost !== null; if (lost !== null) stats.lost++;
+      let start = anew ? null : res ? res[1] : st.pos[r];
+      // A coin with any fill starts from that fill's startPosition; a coin with none is what the exchange reports now, since nothing moved it.
+      if (anew) { const firstOf = new Map(); for (const x of [...f.fills].sort((x, y) => x.time - y.time)) if (!firstOf.has(x.coin)) firstOf.set(x.coin, +x.startPosition); start = coins.map((c, k) => firstOf.has(c) ? firstOf.get(c) : cur[k]); if (seam && lost === null) { seam.pos[r] = start; st.rec[r] = start; } }
       const rp = replay(f.fills, coins, start, from, to); stats.drift += rp.drift > 0;
       let upto = to; delete st.res[r]; if (!f.complete) { const t = Math.max(...f.fills.map(x => x.time)); stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
-      got[r] = hours.map((x, i) => x.h <= upto ? rp.out[x.h - from] : null);
-      if (upto >= from - 1) { st.pos[r] = upto >= from ? rp.out[upto - from] : start; st.at[r] = Math.max(upto, from - 1); }
+      got[r] = hours.map(x => x.h <= upto && !(lost !== null && x.h <= lost) ? rp.out[x.h - from] : null);
     } catch (e) { stats.failed++; stats.error = String(e).slice(0, 120); got[r] = null; }
   });
   for (let r = 0; r < accounts.length; r++) {

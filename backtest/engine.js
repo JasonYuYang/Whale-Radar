@@ -54,7 +54,7 @@ export function extend(M, hours, base = M.base) {
   const d = { ...d0, T, keep, fixedT: M.fixedT, price: d0.price.map(p => p.slice()), funding: d0.funding.map(f => f.slice()), events: d0.events.slice(), long: d0.long.map(v => v.slice()), short: d0.short.map(v => v.slice()), flow: d0.flow.map(v => v.slice()) };
   const pos = new Array(rows).fill(null), eq = new Float64Array(rows); let was = new Array(rows).fill(null);
   // holdings come whole (an array) the first time an account is read, afterwards only the coins that changed ({ coin index: size })
-  const take = x => { for (const r in x.pos || {}) { const v = x.pos[r]; if (Array.isArray(v)) pos[r] = v; else { pos[r] = pos[r].slice(); for (const k in v) pos[r][k] = v[k]; } } for (const r in x.eq || {}) eq[r] = x.eq[r][0]; };
+  const take = x => { for (const r in x.pos || {}) { const v = x.pos[r]; if (Array.isArray(v)) pos[r] = v; else if (pos[r]) { pos[r] = pos[r].slice(); for (const k in v) pos[r][k] = v[k]; } } for (const r in x.eq || {}) eq[r] = x.eq[r][0]; };
   if (seam) { take(seam); for (let k = 0; k < K; k++) if (seam.fd) d.funding[k][T0] = seam.fd[k]; was = pos.slice(); }
   add.forEach((x, n) => {
     const i = T0 + n, miss = new Set(x.miss || []), now = new Array(rows).fill(null); take(x);

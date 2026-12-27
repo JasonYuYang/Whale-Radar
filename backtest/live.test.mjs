@@ -47,6 +47,7 @@ for (let r = 0; r < N; r++) { const pos = d.coins.map((_, k) => (r + k) % 4 === 
   const busy = r % 5 === 0 ? 30 : r % 3 === 0 ? 0 : 2;                      // some trade every hour, some never
   for (let n = 0; n < busy * SPAN / 10; n++) { const time = base * H + Math.floor(g() * SPAN * H), k = Math.floor(g() * 4); list.push({ time, k }); }
   if (r === 7) for (let n = 0; n < 4500; n++) list.push({ time: (base + 20) * H + n * 700, k: 0 });      // 4,500 fills in under an hour: more than two pages
+  if (r === 13) for (let n = 0; n < 12000; n++) list.push({ time: (base + 30) * H + n * 900, k: 1 });    // 12,000 fills in three hours: more than the exchange keeps
   list.sort((x, y) => x.time - y.time); const out = [];
   for (const { time, k } of list) { const sz = Math.round(g() * 50) / 100 + .01, side = g() < .5 ? 'B' : 'A'; out.push({ coin: d.coins[k], time, side, sz: String(sz), startPosition: String(pos[k]), tid: tid++, oid: tid }); pos[k] = +(pos[k] + (side === 'B' ? sz : -sz)).toFixed(10); }
   out.push({ coin: 'xyz:GOLD', time: base * H + 5, side: 'B', sz: '1', startPosition: '0', tid: tid++, oid: tid });          // another market: ignored
@@ -54,7 +55,7 @@ for (let r = 0; r < N; r++) { const pos = d.coins.map((_, k) => (r + k) % 4 === 
 }
 const posAt = (r, t) => { const p = world.start[r].slice(); for (const x of world.fills[r]) if (x.time <= t && d.coins.includes(x.coin)) p[d.coins.indexOf(x.coin)] = +(+x.startPosition + (x.side === 'B' ? 1 : -1) * +x.sz).toFixed(10); return p; };
 function exchange(clock, fail = () => false) { const calls = { fills: 0, state: 0, portfolio: 0 }, row = u => small.accounts.indexOf(u), check = (what, u) => { if (fail(what, row(u))) throw Error('HTTP 503'); };
-  return { calls, fills: async (u, from, to) => { calls.fills++; check('fills', u); return world.fills[row(u)].filter(x => x.time >= from && x.time <= Math.min(to, clock.now)).slice(0, 2000); },
+  return { calls, fills: async (u, from, to) => { calls.fills++; check('fills', u); return world.fills[row(u)].filter(x => x.time <= clock.now).slice(-10000).filter(x => x.time >= from && x.time <= to).slice(0, 2000); },   // only the latest 10,000 fills, 2,000 a page
     state: async u => { calls.state++; check('state', u); return { assetPositions: posAt(row(u), clock.now).map((szi, k) => ({ position: { coin: d.coins[k], szi: String(szi) } })).filter(p => +p.position.szi) }; },
     portfolio: async u => { calls.portfolio++; check('portfolio', u); return [['day', {}], ['month', { accountValueHistory: world.equity[row(u)].filter(x => x[0] <= clock.now).concat([[clock.now, '1']]) }]]; },
     candles: async (c, from, to) => world.candles[d.coins.indexOf(c)].filter(x => x.t >= from && x.t <= Math.min(to, clock.now)), funding: async (c, from) => world.funding[d.coins.indexOf(c)].filter(x => x.time >= from && x.time <= clock.now) }; }
@@ -67,7 +68,7 @@ assert.equal(one.hours.length, SPAN); assert.deepEqual(one.hours.map(x => x.h), 
 // the holdings rebuilt hour by hour are the true ones at every hour end
 const whole = (p, v) => !v ? p : Array.isArray(v) ? v : p.map((x, k) => k in v ? v[k] : x);
 const replayed = (run, r) => { let p = run.seam.pos[r] || null; return run.hours.map(x => { p = whole(p, x.pos[r]); return x.miss.includes(r) ? null : p; }); };
-for (let r = 0; r < N; r++) replayed(one, r).forEach((p, i) => { if (r === 7 && !p) return; assert.deepEqual(p, posAt(r, (base + i + 1) * H - 1), `row ${r} hour ${i}`); });
+for (let r = 0; r < N; r++) replayed(one, r).forEach((p, i) => { if ((r === 7 || r === 13) && !p) return; assert.deepEqual(p, posAt(r, (base + i + 1) * H - 1), `row ${r} hour ${i}`); });   // those two pass this test's two-page limit and have gaps, checked below
 for (let r = 0; r < N; r++) assert.deepEqual(one.seam.pos[r], world.start[r], 'seam ' + r);
 // an account past the page limit is unknown for that stretch, not carried forward, and is known again afterwards
 const seven = replayed(one, 7); assert(seven[19] && !seven[20] && seven.at(-1), 'the capped account must show a gap and then return'); assert.deepEqual(seven.at(-1), posAt(7, (base + SPAN) * H - 1));
@@ -79,9 +80,14 @@ assert(!one.hours.some(x => x.eq[3]), 'an account worth 5,000 USD has no usable 
 const strip = run => JSON.stringify([run.seam, run.hours]);
 const gap = await play(every.filter(i => i < 22 || i > 26)); assert.equal(strip(gap), strip(one), 'five missed hours');
 const late = await play([1, 2, SPAN]); assert.equal(late.hours.length, SPAN);
-const noGap = h => h.map(x => ({ ...x, pos: Object.fromEntries(Object.entries(x.pos).filter(([r]) => r !== '7')), miss: x.miss.filter(r => r !== 7) }));   // the capped account is unknown for longer when read in one go
+const noGap = h => h.map(x => ({ ...x, pos: Object.fromEntries(Object.entries(x.pos).filter(([r]) => r !== '7' && r !== '13')), miss: x.miss.filter(r => r !== 7 && r !== 13) }));   // the two accounts with more fills than can be read in one go are unknown for longer
 assert.equal(JSON.stringify(noGap(late.hours)), JSON.stringify(noGap(one.hours)), 'one long catch-up');
 console.log('hourly, five missed hours, and one long catch-up: same', SPAN, 'records');
+// more fills than the exchange keeps: after a 38-hour gap the hours up to the first fill still in reach are unknown, not carried forward
+{ const clock = { now: (base + 1) * H + 7 * 60e3 }, api = exchange(clock), a1 = await L.collect({ api, data: small, state: null, now: clock.now }); clock.now = (base + 40) * H + 7 * 60e3;
+  const a2 = await L.collect({ api, data: small, state: a1.state, now: clock.now, clock: () => clock.now }), known = a2.hours.map(x => !x.miss.includes(13)); assert.equal(a2.stats.lost, 1);
+  assert.deepEqual(known, a2.hours.map(x => x.h > base + 30), 'unknown through the hour of the first fill in reach'); let p = a1.seam.pos[13]; for (const x of a1.hours.concat(a2.hours)) { p = whole(p, x.pos[13]); if (x.h > base + 30) assert.deepEqual(p, posAt(13, (x.h + 1) * H - 1)); } }
+console.log('more fills than the exchange keeps: unknown instead of guessed');
 // 5. running again for the same hour writes nothing
 const clock = { now: (base + SPAN) * H + 20 * 60e3 }, again = await L.collect({ api: exchange(clock), data: small, state: one.state, now: clock.now });
 assert.equal(again.hours.length, 0); assert.deepEqual(again.state, one.state); console.log('same hour again: nothing written');

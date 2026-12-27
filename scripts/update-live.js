@@ -14,8 +14,8 @@ if (!out) { console.error('usage: node scripts/update-live.js --out <dir>'); pro
 const read = (f, fallback = null) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return fallback; throw e; } };
 const write = (f, x) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(x) + '\n'); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-/** Four tries with a growing wait: the exchange and the network both drop requests now and then. */
-async function retry(fn) { let err; for (const wait of [0, 2e3, 6e3, 15e3]) { if (wait) await sleep(wait); try { return await fn(); } catch (e) { err = e; } } throw err; }
+/** Five tries with a growing wait: the exchange and the network both drop requests now and then. */
+async function retry(fn) { let err; for (const wait of [0, 2e3, 6e3, 15e3, 30e3]) { if (wait) await sleep(wait); try { return await fn(); } catch (e) { err = e; } } throw err; }
 const api = {
   fills: (user, startTime, endTime) => retry(() => post({ type: 'userFillsByTime', user, startTime, endTime }, 20)),
   state: user => retry(() => post({ type: 'clearinghouseState', user }, 2)),
@@ -28,7 +28,7 @@ const rule = read(root + 'rule.json'), data = read(root + 'data.json'), ruleHash
 E.sameRule(rule, data);
 const fixed = E.load(data, new Uint8Array(zlib.gunzipSync(Buffer.from(read(root + 'weights.json').gz, 'base64'))));
 const started = Date.now(), now = +arg('now', started), clock = () => now + Date.now() - started, budget = +arg('minutes', 40) * 60e3, maxHours = +arg('max-hours', 48);
-let state = read(path.join(out, 'state.json')), total = { hours: 0, read: 0, quick: 0, failed: 0, capped: 0, drift: 0, equityRead: 0, equityFailed: 0 }, more = false, last = null;
+let state = read(path.join(out, 'state.json')), total = { hours: 0, read: 0, quick: 0, failed: 0, capped: 0, lost: 0, drift: 0, equityRead: 0, equityFailed: 0 }, more = false, last = null;
 if (state && state.rule !== rule.id) throw Error(`state.json belongs to ${state.rule}, the rule file says ${rule.id}: a new rule needs a new record`);
 
 // 1. collect, a batch of hours at a time, saving after each batch so an interrupted first run carries on where it stopped
@@ -57,7 +57,7 @@ const hours = state.files.flatMap(f => read(path.join(out, f)).hours), M = E.ext
 if (M.T !== state.last - data.h0 + 1) throw Error(`day files reach hour ${data.h0 + M.T - 1} but state.json says ${state.last}`);
 const list = L.listNow(M, E, rule), lastHour = hours.at(-1);
 state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.accounts.length, unread: lastHour.miss.length, noEquity: state.eq.filter(e => e === null).length,
-  scorable: list.pool, missing: state.missing.filter(h => h > state.last - 14 * 24).map(L.iso), failed: total.failed, capped: total.capped, drift: total.drift, verify: { checked: checked.length, matched: checked.filter(x => x.match).length }, checkedAt: new Date(clock()).toISOString() };
+  scorable: list.pool, missing: state.missing.filter(h => h > state.last - 14 * 24).map(L.iso), failed: total.failed, capped: total.capped, lost: total.lost, drift: total.drift, verify: { checked: checked.length, matched: checked.filter(x => x.match).length }, checkedAt: new Date(clock()).toISOString() };
 const st = L.status(state.health, rule, clock()); state.health.status = st.ok ? 'ok' : 'incomplete'; state.health.why = st.why;
 const { run, ...listFile } = list; write(path.join(out, 'list.json'), { v: 1, ...listFile, status: state.health.status, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
 write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, clock()), health: state.health });
@@ -68,6 +68,6 @@ if (rec.start === null && arg('record-from')) { rec.start = +arg('record-from');
 if (rec.start === null && official && !more) { rec.official = state.last + 1; rec.start = L.recordStart(rule, data.h0, rec.official); }
 for (const f of L.recordFiles({ M, E, S, rule, ruleHash, rec, missing: state.missing, now: clock(), exists: name => fs.existsSync(path.join(out, name)) })) { write(path.join(out, f.name), f.body); written.push(f.name); }
 write(path.join(out, 'state.json'), state);
-const summary = { last: state.health.lastEnd, hoursWritten: total.hours, seconds: Math.round((Date.now() - started) / 1e3), accounts: data.accounts.length, unread: state.health.unread, failedReads: total.failed, pageLimit: total.capped, drift: total.drift, noEquity: state.health.noEquity, quick: total.quick, fillsRead: total.read, scorable: `${list.pool}/${data.accounts.length}`, verified: `${checked.filter(x => x.match).length}/${checked.length}`, status: state.health.status, record: written, more };
+const summary = { last: state.health.lastEnd, hoursWritten: total.hours, seconds: Math.round((Date.now() - started) / 1e3), accounts: data.accounts.length, unread: state.health.unread, failedReads: total.failed, pageLimit: total.capped, olderFillsOutOfReach: total.lost, drift: total.drift, noEquity: state.health.noEquity, quick: total.quick, fillsRead: total.read, scorable: `${list.pool}/${data.accounts.length}`, verified: `${checked.filter(x => x.match).length}/${checked.length}`, status: state.health.status, record: written, more };
 console.log('SUMMARY', JSON.stringify(summary));
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `more=${more}\nrecord=${written.join(' ')}\n`);
