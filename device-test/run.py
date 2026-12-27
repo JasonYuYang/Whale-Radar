@@ -89,7 +89,12 @@ def booted():
 
 def add(label, size):
     sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
-    b = [n for n in dump() if n['text'].lower() in label]
+    b = []
+    for _ in range(8):
+        # 已經有小工具時，加入的卡在圖解後面，要往下捲才看得到；太靠近底部的先再捲一點
+        b = [n for n in dump() if n['text'].lower() in label and box(n)[3] < H * 0.88]
+        if b: break
+        sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.4)} 300'); time.sleep(1)
     if not b: raise RuntimeError(f'no button {label}: ' + str([n['text'] for n in dump()]))
     tap(b[0]); time.sleep(4); shot(f'pin-dialog-{size}')
     pin_texts[size] = [n['text'] for n in dump() if n['text']]
@@ -217,6 +222,11 @@ def dark():
     check('深色模式的明細頁是深色底，內容照常', sum(px) < 200 and '目前持倉' in t, [px, t[:3]])
     sh('input keyevent BACK'); time.sleep(1); tap([n for n in ours() if n['resource-id'].endswith('/title')][0]); time.sleep(3); shot('v14-help-dark')
     px = Image.open('shots/v14-help-dark.png').getpixel((8, H // 2)); check('深色模式的說明頁是深色底', sum(px) < 200, px)
+    # 系統字體放大 1.3 倍：編號和示例那一列不能擠壞
+    sh('input keyevent BACK; settings put system font_scale 1.3'); time.sleep(2)
+    sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3); t = texts(); shot('v16-help-bigfont')
+    check('1.6 字體放大 1.3 倍，示例列的六個編號都還在', all(str(k) in t for k in range(1, 7)) and '0xdcd6' in t, t[:14])
+    sh('settings put system font_scale 1.0'); time.sleep(1)
     sh('input keyevent BACK'); sh('cmd uimode night no'); time.sleep(2)
 
 def midnight():
