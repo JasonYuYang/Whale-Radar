@@ -1,7 +1,7 @@
 import glob, json, math, random, time, urllib.request
 import numpy as np
 random.seed(7); rng = np.random.default_rng(7)
-D = [json.load(open(f)) for f in glob.glob('shard-*.json')]
+D = [json.load(open(f)) for f in sorted(glob.glob('shard-*.json'))]
 rows = [r for d in D for r in d['rows'] if 'error' not in r]
 end = min(d['end'] for d in D); start = max(d['start'] for d in D)
 H0, H1 = start // 3600000 + 1, end // 3600000; T = H1 - H0
@@ -32,9 +32,11 @@ for c in coins:
         h = {int(k): v for k, v in r['hours'].get(c, {}).items()}
         capped = r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9000
         if not h:
-            if not capped: m[j] = r['pos'].get(c, 0.0)
+            m[j] = r['pos'].get(c, 0.0)      # no fills in the known period: position never changed
+            if capped: m[j, (H0 + np.arange(T)) * 3600000 < r['from']] = np.nan
             continue
-        cur = r['first'][c][1]
+        early = [k for k in h if k < H0]      # fills in the partial hour before H0
+        cur = h[max(early)] if early else r['first'][c][1]
         for i in range(T):
             t = H0 + i
             if t in h: cur = h[t]

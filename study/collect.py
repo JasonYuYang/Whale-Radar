@@ -26,7 +26,7 @@ out = []
 for a in mine:
     try:
         st = post({'type': 'clearinghouseState', 'user': a}, 2)
-        pf = dict(post({'type': 'portfolio', 'user': a}, 20))['month']
+        pf = dict(post({'type': 'portfolio', 'user': a}, 20)); old = pf['allTime']['accountValueHistory']; pf = pf['month']   # month covers only the last 30 of the 60 days
         fills = []; t = start; capped = False
         for page in range(6):
             f = post({'type': 'userFillsByTime', 'user': a, 'startTime': t, 'endTime': end, 'aggregateByTime': True}, 120)
@@ -36,7 +36,7 @@ for a in mine:
             t = f[-1]['time'] + 1
         # position after the last fill in each hour, per main-dex perp
         hours = {}; first = {}
-        for x in sorted(fills, key=lambda x: (x['time'], x.get('tid', 0))):
+        for x in sorted(fills, key=lambda x: x['time']):
             c = x['coin']
             if ':' in c or '@' in c or '/' in c: continue
             s0 = float(x['startPosition']); after = s0 + (1 if x['side'] == 'B' else -1) * float(x['sz'])
@@ -44,7 +44,8 @@ for a in mine:
             hours.setdefault(c, {})[x['time'] // 3600000] = after
         out.append({'a': a, 'n': len(fills), 'from': fills[0]['time'] if fills else None, 'pages': page + 1,
                     'pos': {p['position']['coin']: float(p['position']['szi']) for p in st['assetPositions']},
-                    'first': first, 'hours': hours, 'pnl': pf['pnlHistory'], 'eq': pf['accountValueHistory']})
+                    'first': first, 'hours': hours, 'pnl': pf['pnlHistory'], 'eq': pf['accountValueHistory'],
+                    'eq_old': [p for p in old if p[0] < pf['accountValueHistory'][0][0]]})
     except Exception as e:
         out.append({'a': a, 'error': str(e)[:120]})
 json.dump({'end': end, 'start': start, 'total': len(acc), 'rows': out}, open(f'shard-{shard}.json', 'w'))
