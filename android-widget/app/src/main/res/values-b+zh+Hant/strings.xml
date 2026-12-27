@@ -60,7 +60,7 @@
     <string name="trader_flat">目前沒有倉位</string>
     <string name="trader_pos_head">%1$s %2$s　%3$s　%4$d 倍</string>
     <string name="trader_pos_px">進場 %1$s → 現價 %2$s　浮動盈虧 %3$s</string>
-    <string name="trader_pos_liq">離強平 %1$s　資金費 %2$s</string>
+    <string name="trader_pos_liq">離強平 %1$s　資金費 %2$s（負的是付出）</string>
     <string name="trader_no_liq">無</string>
     <string name="trader_other">其他市場（%1$s）</string>
     <string name="trader_other_fail">其他市場（HIP-3）的倉位沒讀到，上面可能不是全部。</string>
