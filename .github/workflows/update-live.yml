@@ -35,9 +35,11 @@ jobs:
             git fetch --depth 1 origin "+refs/heads/$DATA_BRANCH:refs/remotes/origin/$DATA_BRANCH"
             git worktree add live-data "origin/$DATA_BRANCH"
             git -C live-data switch -C "$DATA_BRANCH"
+            git -C live-data rev-parse HEAD > before.txt
           else
             git worktree add --detach live-data
             git -C live-data switch --orphan "$DATA_BRANCH"
+            : > before.txt
           fi
       - name: Read the hours that ended
         # The first run has days to catch up. It works in batches and pushes after each, so a cancelled run loses at most one batch.
@@ -56,16 +58,20 @@ jobs:
             grep '^SUMMARY' run.log | grep -q '"more":true' || break
           done
           grep -E '^(SUMMARY|VERIFY)' all.log >> "$GITHUB_STEP_SUMMARY"
-      - name: List the record days that have no proof of time yet
+      - name: List the record days written in this run
         id: rec
-        # Asked of the newest days every run, not only of the files this run added: a day whose proof failed once gets it on the next run.
+        # Only files this run added get a proof of time. A record file that existed before and is now different or gone stops the job:
+        # signing it again would make a changed file look like the original.
         run: |
           cd live-data
-          new=""
-          for f in $(git ls-files record | sort | tail -3); do
-            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || new="$new live-data/$f"
-          done
-          echo "files=$(echo $new | tr ' ' ',')" >> "$GITHUB_OUTPUT"
+          if [ -s ../before.txt ]; then
+            changed=$(git diff --name-only --diff-filter=MDRT "$(cat ../before.txt)" HEAD -- record)
+            if [ -n "$changed" ]; then echo "::error::record files were changed after they were written: $changed"; exit 1; fi
+            new=$(git diff --name-only --diff-filter=A "$(cat ../before.txt)" HEAD -- record)
+          else
+            new=$(git ls-files record)
+          fi
+          echo "files=$(echo "$new" | grep -E '^record/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$' | sed 's#^#live-data/#' | paste -sd, || true)" >> "$GITHUB_OUTPUT"
       # Proof of when each record day was written. The owner can rewrite git history; this log is public and append-only.
       # It proves the time, not that the numbers are right.
       - uses: actions/attest-build-provenance@v2
@@ -74,7 +80,9 @@ jobs:
           subject-path: ${{ steps.rec.outputs.files }}
       - name: Check the attestation can be verified
         if: steps.rec.outputs.files != ''
+        env:
+          FILES: ${{ steps.rec.outputs.files }}
         run: |
-          for f in $(echo "${{ steps.rec.outputs.files }}" | tr ',' ' '); do
+          for f in $(echo "$FILES" | tr ',' ' '); do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
           done
