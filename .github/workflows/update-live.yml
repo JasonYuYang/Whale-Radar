@@ -35,18 +35,16 @@ jobs:
             git fetch --depth 1 origin "+refs/heads/$DATA_BRANCH:refs/remotes/origin/$DATA_BRANCH"
             git worktree add live-data "origin/$DATA_BRANCH"
             git -C live-data switch -C "$DATA_BRANCH"
-            git -C live-data rev-parse HEAD > before.txt
           else
             git worktree add --detach live-data
             git -C live-data switch --orphan "$DATA_BRANCH"
-            : > before.txt
           fi
       - name: Read the hours that ended
         # The first run has days to catch up. It works in batches and pushes after each, so a cancelled run loses at most one batch.
         run: |
           set -o pipefail
           push() {
-            git -C live-data add -A
+            git -C live-data add -A -- . ':(exclude)record'     # record days are pushed further down, after their proof of time exists
             git -C live-data diff --cached --quiet && return 0
             git -C live-data commit -qm "data: $(date -u +%FT%H:%MZ)"
             git -C live-data push -q origin "$DATA_BRANCH"
@@ -60,17 +58,13 @@ jobs:
           grep -E '^(SUMMARY|VERIFY)' all.log >> "$GITHUB_STEP_SUMMARY"
       - name: List the record days written in this run
         id: rec
-        # Only files this run added get a proof of time. A record file that existed before and is now different or gone stops the job:
+        # Only files this run created get a proof of time. A record file that already existed and is now different or gone stops the job:
         # signing it again would make a changed file look like the original.
         run: |
           cd live-data
-          if [ -s ../before.txt ]; then
-            changed=$(git diff --name-only --diff-filter=MDRT "$(cat ../before.txt)" HEAD -- record)
-            if [ -n "$changed" ]; then echo "::error::record files were changed after they were written: $changed"; exit 1; fi
-            new=$(git diff --name-only --diff-filter=A "$(cat ../before.txt)" HEAD -- record)
-          else
-            new=$(git ls-files record)
-          fi
+          changed=$(git diff --name-only -- record)
+          if [ -n "$changed" ]; then echo "::error::record files were changed after they were written: $changed"; exit 1; fi
+          new=$(git ls-files --others --exclude-standard -- record)
           echo "files=$(echo "$new" | grep -E '^record/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$' | sed 's#^#live-data/#' | paste -sd, || true)" >> "$GITHUB_OUTPUT"
       # Proof of when each record day was written. The owner can rewrite git history; this log is public and append-only.
       # It proves the time, not that the numbers are right.
@@ -86,3 +80,10 @@ jobs:
           for f in $(echo "$FILES" | tr ',' ' '); do
             gh attestation verify "$f" --repo "$GITHUB_REPOSITORY"
           done
+      - name: Publish the record days
+        # Last, so a record day is never public without its proof. If a step above failed, the day is written again by the next run.
+        if: steps.rec.outputs.files != ''
+        run: |
+          git -C live-data add -- record
+          git -C live-data commit -qm "record: $(date -u +%FT%H:%MZ)"
+          git -C live-data push -q origin "$DATA_BRANCH"
