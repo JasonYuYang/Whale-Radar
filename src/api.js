@@ -21,8 +21,13 @@ async function reserve(weight) {
 }
 
 /** @param {{type:string, user:string, startTime?:number, dex?:string, aggregateByTime?:boolean}} body @returns {Promise<any>} */
-export async function info(body) {
-  await reserve(LIGHT.has(body.type) ? 2 : 20);
+export function info(body) {
+  return post(body, LIGHT.has(body.type) ? 2 : 20);
+}
+
+/** Any info request. Lists cost one more unit per `per` items returned; that is booked afterwards so the next calls wait if needed. @param {Record<string, unknown>} body @param {number} weight @param {number} per @returns {Promise<any>} */
+export async function post(body, weight = 20, per = body.type === 'userFillsByTime' ? 20 : 0) {
+  await reserve(weight);
   const res = await fetch(URL_INFO, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -31,8 +36,7 @@ export async function info(body) {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
-  // Fill lists cost one more unit per 20 items returned; book it so the next calls wait if needed.
-  if (body.type === 'userFillsByTime' && Array.isArray(data)) spent.push({ t: Date.now(), weight: Math.ceil(data.length / 20) });
+  if (per && Array.isArray(data)) spent.push({ t: Date.now(), weight: Math.ceil(data.length / per) });
   return data;
 }
 

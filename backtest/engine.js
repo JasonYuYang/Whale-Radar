@@ -1,6 +1,15 @@
+// @ts-nocheck
 // Backtest and suggestion engine. Runs in the browser and in Node (test.mjs checks it against study/robust.py).
 // Every decision at hour i uses only data stamped at or before the end of hour i-1.
-const FEE = 0.00065, ROUND_TRIP_BP = 13;
+const FEE = 0.00065, ROUND_TRIP_BP = 13, CAP = 3, EVENT_USD = 2.5e5, MIN_ACTIVE = .25;
+// The fixed rule lives in rule.json. These are the engine's own numbers; sameRule() refuses to run when the two disagree.
+export const DEFAULTS = { n: 6, look: 14, every: 1, delay: 1, cost: 1, from: 337, keep: 10, feeBp: FEE * 1e4, leverageCap: CAP, eventUsd: EVENT_USD, minActive: MIN_ACTIVE };
+export function sameRule(rule, d) {
+  const bad = Object.keys(DEFAULTS).filter(k => rule[k] !== DEFAULTS[k]);
+  if (rule.gate.bp !== ROUND_TRIP_BP) bad.push('gate.bp'); if (d.accounts.length !== rule.accounts) bad.push('accounts'); if (d.coins.join() !== rule.coins.join()) bad.push('coins');
+  if (d.h0 !== rule.base.h0 || (d.fixedT ?? d.T) !== rule.base.T) bad.push('base'); if ((d.h0 + rule.from) % 24 !== rule.reselectHourUtc) bad.push('reselectHourUtc');
+  if (bad.length) throw Error('rule.json does not match the engine: ' + bad.join(', ')); return rule;
+}
 
 export function load(d, bytes) {
   const A = d.keep.length, K = d.coins.length, T = d.T, kb = Math.ceil(T / 8);
@@ -10,7 +19,10 @@ export function load(d, bytes) {
     for (let i = 0; i < T; i++) known[j * T + i] = bytes[j * kb + (i >> 3)] >> (i & 7) & 1;
     for (let k = 0; k < K; k++) for (let i = 0, v = 0; i < T; i++, p += 2) { v = (v + q.getInt16(p, true)) << 16 >> 16; W[(j * T + i) * K + k] = v / 1000; }
   }
-  const R = new Float64Array(T * K), F = new Float64Array(T * K);
+  return finish(d, A, known, W);
+}
+function finish(d, A, known, W) {
+  const K = d.coins.length, T = d.T, R = new Float64Array(T * K), F = new Float64Array(T * K);
   for (let k = 0; k < K; k++) for (let i = 0; i < T; i++) {
     const a = d.price[k][i], b = d.price[k][i + 1];
     R[i * K + k] = i < T - 1 && a && b ? b / a - 1 : 0; F[i * K + k] = i < T - 1 ? d.funding[k][i + 1] : 0;
@@ -21,7 +33,50 @@ export function load(d, bytes) {
     for (let k = 0; k < K; k++) { s += Math.abs(W[(j * T + i) * K + k]); if (i) g += W[(j * T + i - 1) * K + k] * R[i * K + k]; }
     ar[j * T + i] = g; on[j * T + i] = s > 0.1 ? 1 : 0;
   }
-  return { d, A, K, T, known, W, R, F, ar, on, cache: new Map() };
+  return { d, A, K, T, known, W, R, F, ar, on, cache: new Map(), fixedT: d.fixedT ?? T };
+}
+
+// ---------- hours recorded after the fixed snapshot ----------
+// `hours` are the records of the live-data day files, oldest first:
+//   { h, px: end price per coin, fd: funding stamped at the end, pos: { row: coins held }, eq: { row: [value, ms] }, miss: [rows not read] }
+// Only what changed is listed, so the records are replayed in order. One record with `seam` carries the state at the end of the last fixed hour.
+// Weights are coins x end price / equity, scaled down when they add up to more than 3x, like study/simulate.py.
+// Whale events, herd and crowd counts use only the rows whose data was known at the end of the fixed snapshot (`base`).
+const sig4 = x => +x.toPrecision(4), cents = x => Math.round(x * 100) / 100;
+export function extend(M, hours, base = M.base) {
+  const d0 = M.d, K = M.K, T0 = M.T, rows = d0.accounts.length, start = d0.h0 + T0;
+  const seam = hours.find(x => x.seam && x.h === start - 1), add = [];
+  for (const x of hours) if (!x.seam && x.h === start + add.length) add.push(x);        // contiguous from the snapshot; anything after a gap waits
+  const T = T0 + add.length, keep = d0.keep.concat(d0.accounts.map((_, r) => r).filter(r => !d0.keep.includes(r))), A = keep.length, at = new Map(keep.map((r, j) => [r, j]));
+  if (!base) { base = new Set(); for (let j = 0; j < M.A; j++) if (M.known[j * T0 + T0 - 1]) base.add(d0.keep[j]); }
+  const known = new Uint8Array(A * T), W = new Float32Array(A * T * K);
+  for (let j = 0; j < M.A; j++) { known.set(M.known.subarray(j * T0, (j + 1) * T0), j * T); W.set(M.W.subarray(j * T0 * K, (j + 1) * T0 * K), j * T * K); }
+  const d = { ...d0, T, keep, fixedT: M.fixedT, price: d0.price.map(p => p.slice()), funding: d0.funding.map(f => f.slice()), events: d0.events.slice(), long: d0.long.map(v => v.slice()), short: d0.short.map(v => v.slice()), flow: d0.flow.map(v => v.slice()) };
+  const pos = new Array(rows).fill(null), eq = new Float64Array(rows); let was = new Array(rows).fill(null);
+  const take = x => { for (const r in x.pos || {}) pos[r] = x.pos[r]; for (const r in x.eq || {}) eq[r] = x.eq[r][0]; };
+  if (seam) { take(seam); for (let k = 0; k < K; k++) if (seam.fd) d.funding[k][T0] = seam.fd[k]; was = pos.slice(); }
+  add.forEach((x, n) => {
+    const i = T0 + n, miss = new Set(x.miss || []), now = new Array(rows).fill(null); take(x);
+    for (let k = 0; k < K; k++) { d.price[k][i + 1] = x.px[k]; d.funding[k][i + 1] = x.fd[k]; d.long[k][i] = 0; d.short[k][i] = 0; }
+    const flow = new Float64Array(K);
+    for (let r = 0; r < rows; r++) {
+      const p = miss.has(r) ? null : pos[r]; now[r] = p; if (!p) continue;
+      if (eq[r] > 0) {
+        const j = at.get(r), w = new Float64Array(K); let lev = 0; for (let k = 0; k < K; k++) { w[k] = x.px[k] ? p[k] * x.px[k] / eq[r] : 0; lev += Math.abs(w[k]); }
+        const s = Math.min(1, CAP / Math.max(lev, 1e-9)); known[j * T + i] = 1; for (let k = 0; k < K; k++) W[(j * T + i) * K + k] = Math.max(-32768, Math.min(32767, Math.round(w[k] * s * 1000))) / 1000;
+      }
+      if (!base.has(r)) continue;
+      for (let k = 0; k < K; k++) {
+        const o = d.price[k][i], b = p[k]; if (b > 0) d.long[k][i]++; else if (b < 0) d.short[k][i]++;
+        if (!was[r] || !o) continue; const a = was[r][k]; if (a === b) continue; flow[k] += (b - a) * o;
+        if (Math.abs(b - a) * o >= EVENT_USD) d.events.push([i, k, r, cents(a * o / 1e3), cents(b * o / 1e3)]);
+      }
+    }
+    for (let k = 0; k < K; k++) d.flow[k][i] = sig4(flow[k] / 1e3);
+    was = now;
+  });
+  d.events.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  return Object.assign(finish(d, A, known, W), { base, liveHours: add.length, waiting: hours.filter(x => !x.seam && x.h >= start + add.length).length });
 }
 
 // Sharpe-like score of each account from the `look` days before hour i; -Infinity when the history is incomplete or mostly flat
@@ -31,7 +86,7 @@ export function scores(M, i, look) {
   for (let j = 0; j < M.A; j++) {
     let ok = i - n >= 0, act = 0; const day = new Float64Array(look);
     for (let h = i - n; ok && h < i; h++) { if (!M.known[j * M.T + h]) ok = false; act += M.on[j * M.T + h]; day[(h - i + n) / 24 | 0] += M.ar[j * M.T + h]; }
-    if (!ok || act / n <= 0.25) { out[j] = -Infinity; continue; }
+    if (!ok || act / n <= MIN_ACTIVE) { out[j] = -Infinity; continue; }
     const m = day.reduce((a, b) => a + b, 0) / look, sd = Math.sqrt(day.reduce((a, b) => a + (b - m) ** 2, 0) / (look - 1));
     out[j] = m / (sd + 1e-9);
   }
@@ -40,18 +95,22 @@ export function scores(M, i, look) {
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+// One selection at hour i: the top n by score, except that whoever is already held stays until they fall out of the top `keep`.
+export function pick(M, i, held, { n = 6, look = 14, ban = null, rand = null } = {}) {
+  const keep = Math.round(n * 1.67), s = scores(M, i, look), order = [];
+  for (let j = 0; j < M.A; j++) if (s[j] > -Infinity && !(ban && ban.has(j))) order.push(j);
+  if (rand) for (let a = order.length - 1; a > 0; a--) { const b = rand() * (a + 1) | 0; [order[a], order[b]] = [order[b], order[a]]; }
+  else order.sort((a, b) => s[b] - s[a]);
+  const top = new Set(rand ? order : order.slice(0, keep)); let stay = held.filter(j => top.has(j)); if (rand) stay = stay.slice(0, n - 1);
+  const had = new Set(stay); return { next: stay.concat(order.filter(j => !had.has(j))).slice(0, n), order };
+}
 export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost = 1, seed = null, ban = null }) {
-  const { K, T, W, R, F } = M, keep = Math.round(n * 1.67), rand = seed === null ? null : rng(seed);
+  const { K, T, W, R, F } = M, rand = seed === null ? null : rng(seed);
   let w = new Float64Array(K), held = [], fee = 0, fund = 0, swaps = 0, e = 1; const rets = [], q = [], who = new Map(), log = [], net = [], gross = [], coin = new Float64Array(K); let long = 0, short = 0;
   const end = Math.min(to, T - 1);
   for (let i = from; i < end; i++) {
     if ((i - from) % (24 * every) === 0) {
-      const s = scores(M, i, look), order = [];
-      for (let j = 0; j < M.A; j++) if (s[j] > -Infinity && !(ban && ban.has(j))) order.push(j);
-      if (rand) for (let a = order.length - 1; a > 0; a--) { const b = rand() * (a + 1) | 0; [order[a], order[b]] = [order[b], order[a]]; }
-      else order.sort((a, b) => s[b] - s[a]);
-      const top = new Set(rand ? order : order.slice(0, keep)); let stay = held.filter(j => top.has(j)); if (rand) stay = stay.slice(0, n - 1);
-      const had = new Set(stay), next = stay.concat(order.filter(j => !had.has(j))).slice(0, n);
+      const { next, order } = pick(M, i, held, { n, look, ban, rand });
       if (held.length) swaps += next.filter(j => !held.includes(j)).length;
       if (!rand) log.push({ i, held: next, added: next.filter(j => !held.includes(j)), dropped: held.filter(j => !next.includes(j)), pool: order.length });
       held = next;
