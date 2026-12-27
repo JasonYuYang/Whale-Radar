@@ -65,7 +65,8 @@ async function play(times, fail) { const clock = { now: 0 }, api = exchange(cloc
 const every = Array.from({ length: SPAN }, (_, i) => i + 1), one = await play(every);
 assert.equal(one.hours.length, SPAN); assert.deepEqual(one.hours.map(x => x.h), every.map(i => base + i - 1));
 // the holdings rebuilt hour by hour are the true ones at every hour end
-const replayed = (run, r) => { let p = run.seam.pos[r] || null; return run.hours.map(x => x.miss.includes(r) ? null : (p = x.pos[r] || p)); };
+const whole = (p, v) => !v ? p : Array.isArray(v) ? v : p.map((x, k) => k in v ? v[k] : x);
+const replayed = (run, r) => { let p = run.seam.pos[r] || null; return run.hours.map(x => { p = whole(p, x.pos[r]); return x.miss.includes(r) ? null : p; }); };
 for (let r = 0; r < N; r++) replayed(one, r).forEach((p, i) => { if (r === 7 && !p) return; assert.deepEqual(p, posAt(r, (base + i + 1) * H - 1), `row ${r} hour ${i}`); });
 for (let r = 0; r < N; r++) assert.deepEqual(one.seam.pos[r], world.start[r], 'seam ' + r);
 // an account past the page limit is unknown for that stretch, not carried forward, and is known again afterwards
@@ -85,10 +86,10 @@ console.log('hourly, five missed hours, and one long catch-up: same', SPAN, 'rec
 const clock = { now: (base + SPAN) * H + 20 * 60e3 }, again = await L.collect({ api: exchange(clock), data: small, state: one.state, now: clock.now });
 assert.equal(again.hours.length, 0); assert.deepEqual(again.state, one.state); console.log('same hour again: nothing written');
 // 6. failed reads are unknown for that hour, then pick up again
-const clock2 = { now: 0 }, api2 = exchange(clock2, (what, r) => r === 11 && what !== 'portfolio' && clock2.fail); let st2 = null; const h2 = [];
-for (const i of every.slice(0, 12)) { clock2.now = (base + i) * H + 7 * 60e3; clock2.fail = i >= 5 && i <= 7; const o = await L.collect({ api: api2, data: small, state: st2, now: clock2.now }); st2 = o.state; h2.push(...o.hours); }
+const clock2 = { now: 0 }, api2 = exchange(clock2, (what, r) => r === 11 && what !== 'portfolio' && clock2.fail); let st2 = null, seam2 = null; const h2 = [];
+for (const i of every.slice(0, 12)) { clock2.now = (base + i) * H + 7 * 60e3; clock2.fail = i >= 5 && i <= 7; const o = await L.collect({ api: api2, data: small, state: st2, now: clock2.now }); st2 = o.state; seam2 ||= o.seam; h2.push(...o.hours); }
 assert.deepEqual(h2.map(x => x.miss.includes(11)), every.slice(0, 12).map(i => i >= 5 && i <= 7), 'unread exactly while the reads fail');
-{ let p = null; h2.forEach((x, i) => { if (x.pos[11]) p = x.pos[11]; if (!x.miss.includes(11) && i > 7) assert.deepEqual(p, posAt(11, (base + i + 1) * H - 1)); }); }
+{ let p = seam2.pos[11]; h2.forEach((x, i) => { p = whole(p, x.pos[11]); if (!x.miss.includes(11) && i > 7) assert.deepEqual(p, posAt(11, (base + i + 1) * H - 1)); }); }
 console.log('failed reads: unknown for those hours only');
 
 // 7. health and the one line
@@ -129,3 +130,8 @@ assert.equal(tooLate.body.missed, true); assert(!('ret' in tooLate.body) && !('a
 const keptRec = fresh(), kept = L.recordFiles({ ...args, rec: keptRec, now: due1 + 7 * 60e3, exists: n => n === 'record/2026-12-27.json' });
 assert(!kept.some(f => f.name === 'record/2026-12-27.json'), 'an existing day must not be written again'); assert.equal(keptRec.days, 2);
 console.log('record files: written once; a day written too late is marked missed');
+// right after the hour turns the newest price may not be there yet: that hour waits for the next run instead of getting a stale price
+{ const clock = { now: (base + 3) * H + 5e3 }, api = exchange(clock), real = api.candles; api.candles = async (c, a, b) => (await real(c, a, b)).filter(x => x.t < (base + 3) * H);
+  const o = await L.collect({ api, data: small, state: null, now: clock.now }); assert.deepEqual(o.hours.map(x => x.h), [base, base + 1]); assert.equal(o.stats.held, 1); assert.equal(o.state.last, base + 1);
+  clock.now += 40 * 60e3; const o2 = await L.collect({ api, data: small, state: null, now: clock.now }); assert.equal(o2.hours.length, 3); }
+console.log('newest hour without its closing price: held back, not guessed');

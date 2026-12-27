@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:            # temporary, for the test run of this pull request; writes to live-data-test
     branches: [claude/hourly-data]
-    paths: [.github/workflows/update-live.yml]
+    paths: [.github/workflows/update-live.yml, scripts/update-live.js, backtest/live.js]
 
 permissions:
   contents: write

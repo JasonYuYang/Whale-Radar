@@ -44,16 +44,20 @@ export const emptyState = data => ({ v: 1, last: data.h0 + data.T - 1, px: null,
  */
 export async function collect({ api, data, state, now, clock = () => now, maxHours = 48, maxPages = 12, each = async (items, fn) => { for (const x of items) await fn(x); }, slots = 12 }) {
   const { coins, accounts, h0, T } = data, K = coins.length, base = h0 + T, boot = !state, st = structuredClone(state || emptyState(data));
-  const first = st.last + 1, to = Math.min(Math.floor(now / HOUR) - 1, first + maxHours - 1), n = to - first + 1;
+  const first = st.last + 1, done = Math.floor(now / HOUR) - 1; let to = Math.min(done, first + maxHours - 1), n = to - first + 1;
   const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, pages: 0, failed: 0, capped: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
   if (n <= 0) return { hours: [], state: st, stats };
-  stats.more = Math.floor(now / HOUR) - 1 > to;
   // prices at the end of each hour (the next hour's open) and the funding stamped there; without these no hour can be written
   const open = [], fund = [];
   for (const c of coins) {
     const o = new Map((await api.candles(c, (first - 1) * HOUR, (to + 1) * HOUR)).map(x => [Math.floor(x.t / HOUR), +x.o])), f = new Map((await api.funding(c, (first - 1) * HOUR)).map(x => [Math.floor(x.time / HOUR), +x.fundingRate]));
     open.push(o); fund.push(f);
   }
+  // The newest hour needs the next hour's open and the funding paid at its end. Right after the hour turns these can be late:
+  // wait for the next run rather than write a carried-forward price that could never be corrected. After 30 minutes, go on without.
+  if (to === done && now - (to + 1) * HOUR < 30 * 60e3 && coins.some((_, k) => (open[k].size && !open[k].has(to + 1)) || (fund[k].size && !fund[k].has(to + 1)))) { to--; n--; stats.held = 1; }
+  stats.to = to; stats.hours = Math.max(0, n); stats.more = done > to && !stats.held;
+  if (n <= 0) return { hours: [], state: st, stats };
   const px = [], fd = []; let lastPx = st.px || coins.map((_, k) => data.price[k][T] ?? null);
   for (let h = first; h <= to; h++) { lastPx = coins.map((_, k) => open[k].get(h + 1) ?? lastPx[k]); px.push(lastPx.map(v => v === null ? null : +v.toPrecision(6))); fd.push(coins.map((_, k) => +(fund[k].get(h + 1) ?? 0).toPrecision(3))); }
   const hours = px.map((p, i) => ({ h: first + i, px: p, fd: fd[i], pos: {}, eq: {}, miss: [] }));
@@ -83,7 +87,7 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
   for (let r = 0; r < accounts.length; r++) {
     hours.forEach((x, i) => {
       const p = got[r] && got[r][i]; if (!p) { x.miss.push(r); return; }
-      if (!same(st.rec[r], p)) { x.pos[r] = p; st.rec[r] = p; }
+      if (!same(st.rec[r], p)) { x.pos[r] = st.rec[r] ? Object.fromEntries(p.map((v, k) => [k, v]).filter(([k, v]) => !near(v, st.rec[r][k]))) : p; st.rec[r] = p; }
       if (st.at[r] === null || st.at[r] < x.h) { st.at[r] = x.h; st.pos[r] = p; }
     });
   }
