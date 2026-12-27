@@ -5,7 +5,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "check": "tsc -p .",
-    "test": "node --test test/*.test.js && node backtest/test.mjs",
+    "test": "node --test test/*.test.js && node backtest/test.mjs && node backtest/live.test.mjs",
     "e2e": "playwright test",
     "serve": "node scripts/serve.js",
     "verify": "npm run check && npm test && npm run e2e"

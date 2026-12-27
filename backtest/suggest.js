@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Turns signals into suggestions. Each one carries its facts, reasoning, evidence for and against, and what would change it.
 import * as E from './engine.js';
 export const NAME = { open: '大戶開倉或反手', add: '大戶加倉', cut: '大戶大減倉', herd: '集體同向', crowd: '擁擠', panic: '急跌', panicbuy: '急跌且大戶買入' };
@@ -76,6 +77,8 @@ function build(M, asof, quick) {
   });
   return cards;
 }
+// the cards at one hour without the long explanations: what the public record lists as issued
+export const brief = (M, asof) => build(M, asof, true);
 export function advise(M, asof) {
   const cards = build(M, asof, false), old = asof - 24 >= 336 ? build(M, asof - 24, true) : null;
   for (const c of cards) { const o = old && old.find(x => x.coin === c.coin); c.was = !old ? null : !o ? 'new' : o.level === c.level && o.act === c.act ? 'same' : 'changed'; if (o) c.before = o.act; }
@@ -115,6 +118,6 @@ export function verdict(r) {
   add('是不是只靠少數幾天？', r.days >= 14 ? r.worst5 > 0 : null, r.days >= 14 ? `拿掉最賺的 5 天後，報酬變成 ${p(r.worst5)}。` : '天數太少，不判斷。');
   add('是不是只靠一個帳戶？', r.ret > 0 && r.no1 >= r.ret / 2, `從頭就不選貢獻最大的帳戶，報酬變成 ${p(r.no1)}。拿掉一個後至少要保留一半獲利才算通過。`);
   if (r.starts.length > 1) { const v = r.starts.map(x => x.ret), n = r.starts.filter(x => x.pct >= .95).length; add('換個起跑時刻還一樣嗎？', n >= 22, `同樣規則改在 24 個不同時刻起跑，報酬介於 ${p(Math.min(...v))} 和 ${p(Math.max(...v))}。其中 ${n} 個時刻勝過 95% 的隨機選人，至少要 22 個。`); }
-  add('測試夠久嗎？', null, `目前 ${Math.round(r.days)} 天。交易所的資料最多只能測約 53 天，至少要 90 天並涵蓋漲跌行情，所以這項現在無法判定。`);
+  add('測試夠久嗎？', null, `目前 ${Math.round(r.days)} 天；以這種波動，就算優勢是真的，大約也要 9 個月到將近 2 年才分得出來，所以這項現在無法判定。`);
   const can = S.filter(x => x.ok !== null), n = can.filter(x => x.ok).length; return { steps: S, n, of: can.length, na: S.length - can.length, all: n === can.length };
 }

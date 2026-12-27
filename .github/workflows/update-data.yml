@@ -28,6 +28,10 @@ jobs:
       # The ranking does not depend on the weekly rebuild succeeding.
       - run: node scripts/update-ranking.js
         if: ${{ !cancelled() }}
+      # The hourly job writes to its own branch. If that stopped for more than six hours, fail here so GitHub mails the owner.
+      - name: Check the hourly data is still arriving
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: node scripts/check-live.js
       - if: ${{ !cancelled() }}
         run: |
           git config user.name 'github-actions[bot]'

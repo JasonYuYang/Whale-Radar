@@ -1,0 +1,22 @@
+{
+  "id": "rule-1",
+  "fixedOn": "2026-12-27",
+  "note": "固定規則。改任何一項就是另一套規則：換一個 id，公開紀錄從第 1 天重新算，舊紀錄保留。",
+  "accounts": 288,
+  "coins": ["BTC", "ETH", "SOL", "ZEC", "HYPE", "XMR", "XRP", "STRK", "TAO", "PUMP", "NEAR", "VVV"],
+  "base": { "h0": 498109, "T": 1439 },
+  "reselectHourUtc": 14,
+  "from": 337,
+  "look": 14,
+  "minActive": 0.25,
+  "n": 6,
+  "keep": 10,
+  "every": 1,
+  "delay": 1,
+  "feeBp": 6.5,
+  "cost": 1,
+  "leverageCap": 3,
+  "eventUsd": 250000,
+  "gate": { "n": 200, "days": 60, "bp": 13 },
+  "health": { "staleHours": 3, "unreadShare": 0.2, "alarmHours": 6 }
+}
