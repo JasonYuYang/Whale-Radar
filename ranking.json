@@ -1,5 +1,5 @@
 {
-  "rankedAt": "2026-12-27T08:49:59.465Z",
+  "rankedAt": "2026-12-27T09:05:16.451Z",
   "listDate": "2026-12-26",
   "ranked": 27,
   "total": 30,
@@ -26,7 +26,7 @@
       "address": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
       "name": "0xa522",
       "rank": 4,
-      "score": 72
+      "score": 74
     },
     {
       "address": "0xae78adaba70f18c15418001263504af373884520",
@@ -48,28 +48,29 @@
       "rank": 1,
       "score": 85,
       "info": {
-        "equity": 2704839,
-        "allTimePnl": 1984052,
-        "net": -1926615,
-        "gross": 2237718,
-        "upnlPct": -1.5,
+        "equity": 2707861,
+        "allTimePnl": 1987074,
+        "net": -1923542,
+        "gross": 2234566,
+        "upnlPct": -1.4,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 1563821,
+          "value": 1560870,
           "entry": 48005.1,
           "hedgedPct": 0
         },
-        "otherNotional": 593907,
+        "otherNotional": 593855,
         "stops": 0,
-        "trips": 8,
+        "trips": 2,
         "unpaired": 6,
+        "gaps": 56,
         "winRate": null,
         "profitFactor": null,
-        "holdHours": 0.6,
-        "worstPct": -1.3,
-        "adds": 111,
-        "addsLosing": 66,
+        "holdHours": 0.4,
+        "worstPct": null,
+        "adds": 63,
+        "addsLosing": 35,
         "liquidations": 0,
         "coins": [
           "BTC",
@@ -79,6 +80,7 @@
         "longShare": 20,
         "fillsFrom": 1796351717800,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           1
@@ -87,11 +89,11 @@
       "parts": {
         "sharpe": 73,
         "drawdown": 96,
-        "risk": 90,
+        "risk": 89,
         "consistency": 88
       },
       "days": 30,
-      "sharpe": 3.24,
+      "sharpe": 3.25,
       "drawdown": 8.58,
       "winDays": 63.3,
       "leverage": 0.61
@@ -102,15 +104,15 @@
       "rank": 2,
       "score": 84,
       "info": {
-        "equity": 1533918,
-        "allTimePnl": 936080,
-        "net": -579899,
-        "gross": 1960375,
-        "upnlPct": -14.2,
+        "equity": 1534814,
+        "allTimePnl": 936976,
+        "net": -578909,
+        "gross": 1958767,
+        "upnlPct": -1.3,
         "top": {
           "coin": "HYPE",
           "long": false,
-          "value": 1453137,
+          "value": 1452486,
           "entry": 59.3223,
           "hedgedPct": 95
         },
@@ -118,6 +120,7 @@
         "stops": 0,
         "trips": 36,
         "unpaired": 0,
+        "gaps": 0,
         "winRate": 94,
         "profitFactor": 120.21,
         "holdHours": 3.1,
@@ -133,6 +136,7 @@
         "longShare": 25,
         "fillsFrom": 1795790177080,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           2
@@ -142,10 +146,10 @@
         "sharpe": 92,
         "drawdown": 100,
         "risk": 62,
-        "consistency": 75
+        "consistency": 77
       },
       "days": 30,
-      "sharpe": 4.83,
+      "sharpe": 4.85,
       "drawdown": 3.74,
       "winDays": 56.7,
       "leverage": 1.28
@@ -156,28 +160,29 @@
       "rank": 3,
       "score": 82,
       "info": {
-        "equity": 2394554,
-        "allTimePnl": -2470644,
-        "net": -475744,
-        "gross": 12298595,
-        "upnlPct": 11.9,
+        "equity": 2398820,
+        "allTimePnl": -2466378,
+        "net": -470860,
+        "gross": 12283621,
+        "upnlPct": 12,
         "top": {
           "coin": "HYPE",
           "long": true,
-          "value": 2692570,
+          "value": 2691364,
           "entry": 61.4223,
           "hedgedPct": 0
         },
-        "otherNotional": 3429101,
+        "otherNotional": 3428862,
         "stops": 0,
-        "trips": 9,
+        "trips": 5,
         "unpaired": 19,
+        "gaps": 9,
         "winRate": null,
         "profitFactor": null,
         "holdHours": 16.9,
         "worstPct": -0.9,
-        "adds": 46,
-        "addsLosing": 34,
+        "adds": 39,
+        "addsLosing": 29,
         "liquidations": 2,
         "coins": [
           "BTC",
@@ -187,6 +192,7 @@
         "longShare": 45,
         "fillsFrom": 1795771023338,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           3
@@ -199,39 +205,40 @@
         "consistency": 98
       },
       "days": 30,
-      "sharpe": 6.39,
+      "sharpe": 6.43,
       "drawdown": 11.04,
       "winDays": 70,
-      "leverage": 3.7
+      "leverage": 3.69
     },
     {
       "address": "0xa522301c25e833b75b223a21a7f528eef9862d0e",
       "name": "0xa522",
       "rank": 4,
-      "score": 72,
+      "score": 74,
       "info": {
-        "equity": 1702484,
-        "allTimePnl": 1287861,
-        "net": -1937037,
-        "gross": 2248140,
-        "upnlPct": -2.3,
+        "equity": 1705529,
+        "allTimePnl": 1290906,
+        "net": -1933943,
+        "gross": 2244967,
+        "upnlPct": -2.1,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 1654233,
+          "value": 1651112,
           "entry": 48110.7,
           "hedgedPct": 0
         },
-        "otherNotional": 593907,
+        "otherNotional": 593855,
         "stops": 0,
-        "trips": 11,
+        "trips": 5,
         "unpaired": 5,
+        "gaps": 52,
         "winRate": null,
         "profitFactor": null,
         "holdHours": 13.2,
-        "worstPct": -1.2,
-        "adds": 100,
-        "addsLosing": 63,
+        "worstPct": -0.6,
+        "adds": 56,
+        "addsLosing": 33,
         "liquidations": 0,
         "coins": [
           "BTC",
@@ -241,6 +248,7 @@
         "longShare": 34,
         "fillsFrom": 1796351708275,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": 1,
         "ranks": [
           4
@@ -249,11 +257,11 @@
       "parts": {
         "sharpe": 62,
         "drawdown": 81,
-        "risk": 77,
-        "consistency": 75
+        "risk": 82,
+        "consistency": 77
       },
       "days": 30,
-      "sharpe": 2.76,
+      "sharpe": 2.79,
       "drawdown": 12.62,
       "winDays": 56.7,
       "leverage": 0.97
@@ -264,28 +272,29 @@
       "rank": 5,
       "score": 72,
       "info": {
-        "equity": 1098392,
-        "allTimePnl": 1989649,
+        "equity": 1098356,
+        "allTimePnl": 1989614,
         "net": 0,
-        "gross": 1110001,
-        "upnlPct": -1.6,
+        "gross": 1109504,
+        "upnlPct": 0,
         "top": {
           "coin": "HYPE",
           "long": false,
-          "value": 1110001,
+          "value": 1109504,
           "entry": 68.1168,
           "hedgedPct": 100
         },
         "otherNotional": 0,
         "stops": 0,
-        "trips": 55,
+        "trips": 5,
         "unpaired": 17,
-        "winRate": 53,
-        "profitFactor": 0.69,
-        "holdHours": 0,
-        "worstPct": -3.2,
-        "adds": 41,
-        "addsLosing": 41,
+        "gaps": 78,
+        "winRate": null,
+        "profitFactor": null,
+        "holdHours": 12.2,
+        "worstPct": -3.1,
+        "adds": 39,
+        "addsLosing": 39,
         "liquidations": 1,
         "coins": [
           "BTC",
@@ -295,6 +304,7 @@
         "longShare": 74,
         "fillsFrom": 1795790773344,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           5
@@ -304,7 +314,7 @@
         "sharpe": 69,
         "drawdown": 85,
         "risk": 62,
-        "consistency": 75
+        "consistency": 77
       },
       "days": 30,
       "sharpe": 3.08,
@@ -318,15 +328,15 @@
       "rank": 6,
       "score": 66,
       "info": {
-        "equity": 5768302,
-        "allTimePnl": 2246095,
-        "net": 12452500,
-        "gross": 12452500,
-        "upnlPct": 9,
+        "equity": 5741022,
+        "allTimePnl": 2218815,
+        "net": 12429500,
+        "gross": 12429500,
+        "upnlPct": 8.7,
         "top": {
           "coin": "BTC",
           "long": true,
-          "value": 12452500,
+          "value": 12429500,
           "entry": 47725.2,
           "hedgedPct": 0
         },
@@ -334,6 +344,7 @@
         "stops": 0,
         "trips": 31,
         "unpaired": 0,
+        "gaps": 0,
         "winRate": 100,
         "profitFactor": null,
         "holdHours": 3.7,
@@ -349,6 +360,7 @@
         "longShare": 100,
         "fillsFrom": 1796473536036,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           6
@@ -361,7 +373,7 @@
         "consistency": 92
       },
       "days": 21,
-      "sharpe": 5,
+      "sharpe": 4.95,
       "drawdown": 27.42,
       "winDays": 66.7,
       "leverage": 2.16
@@ -372,22 +384,23 @@
       "rank": 7,
       "score": 65,
       "info": {
-        "equity": 14063111,
-        "allTimePnl": 52645139,
-        "net": -3816201,
-        "gross": 31925343,
+        "equity": 14075401,
+        "allTimePnl": 52657428,
+        "net": -3805633,
+        "gross": 31903983,
         "upnlPct": 32.8,
         "top": {
           "coin": "xyz:ANT",
           "long": true,
-          "value": 13772278,
+          "value": 13767035,
           "entry": 120.9294,
           "hedgedPct": 0
         },
-        "otherNotional": 24185384,
+        "otherNotional": 24177831,
         "stops": 0,
         "trips": 0,
-        "unpaired": 11,
+        "unpaired": 12,
+        "gaps": 2,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
@@ -400,9 +413,10 @@
           "ZEC",
           "BTC"
         ],
-        "longShare": 52,
+        "longShare": 49,
         "fillsFrom": 1797502493960,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           7
@@ -412,7 +426,7 @@
         "sharpe": 88,
         "drawdown": 42,
         "risk": 71,
-        "consistency": 35
+        "consistency": 37
       },
       "days": 30,
       "sharpe": 3.91,
@@ -426,37 +440,39 @@
       "rank": 8,
       "score": 64,
       "info": {
-        "equity": 2217115,
-        "allTimePnl": -1309904,
-        "net": -5334956,
-        "gross": 8377860,
-        "upnlPct": -8.4,
+        "equity": 2220260,
+        "allTimePnl": -1306759,
+        "net": -5332455,
+        "gross": 8372303,
+        "upnlPct": -8.3,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 1523140,
+          "value": 1520067,
           "entry": 49024.9,
           "hedgedPct": 0
         },
-        "otherNotional": 5149197,
+        "otherNotional": 5148279,
         "stops": 0,
-        "trips": 57,
+        "trips": 78,
         "unpaired": 12,
-        "winRate": 37,
-        "profitFactor": 0.82,
-        "holdHours": 26,
+        "gaps": 0,
+        "winRate": 38,
+        "profitFactor": 0.87,
+        "holdHours": 25,
         "worstPct": -6.1,
-        "adds": 96,
-        "addsLosing": 56,
+        "adds": 159,
+        "addsLosing": 101,
         "liquidations": 1,
         "coins": [
           "SOL",
           "ETH",
           "xyz:SILVER"
         ],
-        "longShare": 87,
+        "longShare": 81,
         "fillsFrom": 1796502851167,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           8
@@ -469,10 +485,10 @@
         "consistency": 98
       },
       "days": 30,
-      "sharpe": 3.74,
+      "sharpe": 3.75,
       "drawdown": 23.09,
       "winDays": 70,
-      "leverage": 1.46
+      "leverage": 1.45
     },
     {
       "address": "0xdd53c5297309130ab5fe5623dc905752e3342b13",
@@ -480,15 +496,15 @@
       "rank": 9,
       "score": 60,
       "info": {
-        "equity": 7932125,
-        "allTimePnl": -9718059,
-        "net": -4789237,
-        "gross": 4789320,
-        "upnlPct": 32.3,
+        "equity": 7935729,
+        "allTimePnl": -9714456,
+        "net": -4785781,
+        "gross": 4785863,
+        "upnlPct": 32.4,
         "top": {
           "coin": "VVV",
           "long": false,
-          "value": 1436422,
+          "value": 1435904,
           "entry": 22.5158,
           "hedgedPct": 0
         },
@@ -496,6 +512,7 @@
         "stops": 0,
         "trips": 0,
         "unpaired": 10,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
@@ -505,12 +522,13 @@
         "liquidations": 0,
         "coins": [
           "VVV",
-          "ZRO",
-          "ZEC"
+          "ZEC",
+          "ZRO"
         ],
-        "longShare": 4,
+        "longShare": 3,
         "fillsFrom": 1797275296074,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           9
@@ -519,11 +537,11 @@
       "parts": {
         "sharpe": 54,
         "drawdown": 62,
-        "risk": 92,
+        "risk": 91,
         "consistency": 17
       },
       "days": 30,
-      "sharpe": 2.56,
+      "sharpe": 2.55,
       "drawdown": 19.9,
       "winDays": 46.7,
       "leverage": 0.6
@@ -532,24 +550,25 @@
       "address": "0x5c1b55d30981425dbc58dda9caba0171eb44a11d",
       "name": "0x5c1b",
       "rank": 10,
-      "score": 59,
+      "score": 60,
       "info": {
-        "equity": 1228055,
-        "allTimePnl": -275989,
-        "net": -1718803,
-        "gross": 1718882,
-        "upnlPct": -16.6,
+        "equity": 1230012,
+        "allTimePnl": -274032,
+        "net": -1716736,
+        "gross": 1716816,
+        "upnlPct": -16.4,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 774334,
+          "value": 772648,
           "entry": 46504,
           "hedgedPct": 0
         },
-        "otherNotional": 774329,
+        "otherNotional": 774275,
         "stops": 1,
         "trips": 32,
         "unpaired": 0,
+        "gaps": 0,
         "winRate": 94,
         "profitFactor": 14.25,
         "holdHours": 20.4,
@@ -565,6 +584,7 @@
         "longShare": 42,
         "fillsFrom": 1795780797178,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           10
@@ -574,29 +594,85 @@
         "sharpe": 31,
         "drawdown": 73,
         "risk": 88,
-        "consistency": 54
+        "consistency": 58
       },
       "days": 30,
-      "sharpe": 0.82,
+      "sharpe": 0.83,
       "drawdown": 16.08,
       "winDays": 53.3,
       "leverage": 0.77
     },
     {
-      "address": "0x757df2c060ec6c7ba898fa6570aa98c1f46294ba",
-      "name": "0x757d",
+      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
+      "name": "0xaf0f",
       "rank": 11,
       "score": 57,
       "info": {
-        "equity": 6353085,
-        "allTimePnl": 6299701,
-        "net": -4869284,
-        "gross": 6255359,
-        "upnlPct": -11.9,
+        "equity": 19984837,
+        "allTimePnl": 25926487,
+        "net": 16073704,
+        "gross": 26205589,
+        "upnlPct": 9.6,
+        "top": {
+          "coin": "HYPE",
+          "long": true,
+          "value": 16819795,
+          "entry": 61.8638,
+          "hedgedPct": 0
+        },
+        "otherNotional": 237909,
+        "stops": 0,
+        "trips": 0,
+        "unpaired": 6,
+        "gaps": 5,
+        "winRate": null,
+        "profitFactor": null,
+        "holdHours": null,
+        "worstPct": null,
+        "adds": 0,
+        "addsLosing": 0,
+        "liquidations": 0,
+        "coins": [
+          "BTC",
+          "HYPE",
+          "VVV"
+        ],
+        "longShare": 74,
+        "fillsFrom": 1797630841661,
+        "fillsCapped": true,
+        "unread": [],
+        "sameAs": null,
+        "ranks": [
+          11
+        ]
+      },
+      "parts": {
+        "sharpe": 58,
+        "drawdown": 50,
+        "risk": 63,
+        "consistency": 58
+      },
+      "days": 30,
+      "sharpe": 2.69,
+      "drawdown": 23.39,
+      "winDays": 53.3,
+      "leverage": 1.3
+    },
+    {
+      "address": "0x757df2c060ec6c7ba898fa6570aa98c1f46294ba",
+      "name": "0x757d",
+      "rank": 12,
+      "score": 57,
+      "info": {
+        "equity": 6351587,
+        "allTimePnl": 6298202,
+        "net": -4861217,
+        "gross": 6245529,
+        "upnlPct": -8.6,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 1992960,
+          "value": 1988320,
           "entry": 45421.4,
           "hedgedPct": 0
         },
@@ -604,6 +680,7 @@
         "stops": 0,
         "trips": 30,
         "unpaired": 1,
+        "gaps": 0,
         "winRate": 87,
         "profitFactor": 1.32,
         "holdHours": 0.6,
@@ -619,105 +696,53 @@
         "longShare": 16,
         "fillsFrom": 1795791623528,
         "fillsCapped": false,
-        "sameAs": null,
-        "ranks": [
-          11
-        ]
-      },
-      "parts": {
-        "sharpe": 35,
-        "drawdown": 65,
-        "risk": 81,
-        "consistency": 54
-      },
-      "days": 30,
-      "sharpe": 1.01,
-      "drawdown": 17.06,
-      "winDays": 53.3,
-      "leverage": 0.98
-    },
-    {
-      "address": "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e",
-      "name": "0xaf0f",
-      "rank": 12,
-      "score": 57,
-      "info": {
-        "equity": 19979905,
-        "allTimePnl": 25921555,
-        "net": 16076801,
-        "gross": 26235865,
-        "upnlPct": 9.6,
-        "top": {
-          "coin": "HYPE",
-          "long": true,
-          "value": 16841934,
-          "entry": 61.8638,
-          "hedgedPct": 0
-        },
-        "otherNotional": 238265,
-        "stops": 0,
-        "trips": 0,
-        "unpaired": 6,
-        "winRate": null,
-        "profitFactor": null,
-        "holdHours": null,
-        "worstPct": null,
-        "adds": 0,
-        "addsLosing": 0,
-        "liquidations": 0,
-        "coins": [
-          "BTC",
-          "HYPE",
-          "VVV"
-        ],
-        "longShare": 71,
-        "fillsFrom": 1797630841661,
-        "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           12
         ]
       },
       "parts": {
-        "sharpe": 58,
-        "drawdown": 50,
-        "risk": 63,
-        "consistency": 54
+        "sharpe": 35,
+        "drawdown": 65,
+        "risk": 80,
+        "consistency": 58
       },
       "days": 30,
-      "sharpe": 2.69,
-      "drawdown": 23.39,
+      "sharpe": 1,
+      "drawdown": 17.06,
       "winDays": 53.3,
-      "leverage": 1.3
+      "leverage": 0.98
     },
     {
       "address": "0x98e073b579fd483eac8f10d5bd0b32c8c3bbd7e0",
       "name": "0x98e0",
       "rank": 13,
-      "score": 53,
+      "score": 54,
       "info": {
-        "equity": 2158042,
-        "allTimePnl": 3378274,
-        "net": 2847786,
-        "gross": 2847786,
-        "upnlPct": 1.2,
+        "equity": 2148297,
+        "allTimePnl": 3368529,
+        "net": 2841328,
+        "gross": 2841328,
+        "upnlPct": 0.9,
         "top": {
           "coin": "ZEC",
           "long": true,
-          "value": 815640,
+          "value": 813340,
           "entry": 799.9983,
           "hedgedPct": 0
         },
         "otherNotional": 0,
         "stops": 0,
-        "trips": 326,
+        "trips": 321,
         "unpaired": 16,
-        "winRate": 67,
-        "profitFactor": 1.34,
-        "holdHours": 3.1,
+        "gaps": 7,
+        "winRate": 68,
+        "profitFactor": 1.57,
+        "holdHours": 3,
         "worstPct": -10,
-        "adds": 368,
-        "addsLosing": 268,
+        "adds": 364,
+        "addsLosing": 264,
         "liquidations": 0,
         "coins": [
           "ZEC",
@@ -727,6 +752,7 @@
         "longShare": 57,
         "fillsFrom": 1795771500094,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           13
@@ -736,10 +762,10 @@
         "sharpe": 50,
         "drawdown": 58,
         "risk": 40,
-        "consistency": 75
+        "consistency": 77
       },
       "days": 30,
-      "sharpe": 2.41,
+      "sharpe": 2.4,
       "drawdown": 21.03,
       "winDays": 56.7,
       "leverage": 1.32
@@ -750,28 +776,29 @@
       "rank": 14,
       "score": 52,
       "info": {
-        "equity": 2072079,
-        "allTimePnl": 763824,
-        "net": 3155145,
-        "gross": 3205089,
-        "upnlPct": 2.4,
+        "equity": 2060405,
+        "allTimePnl": 752150,
+        "net": 3146299,
+        "gross": 3196237,
+        "upnlPct": 2,
         "top": {
           "coin": "PUMP",
           "long": true,
-          "value": 1824589,
+          "value": 1817580,
           "entry": 0.003102,
           "hedgedPct": 0
         },
-        "otherNotional": 24972,
+        "otherNotional": 24969,
         "stops": 1,
-        "trips": 25,
+        "trips": 21,
         "unpaired": 7,
+        "gaps": 36,
         "winRate": 52,
-        "profitFactor": 1.39,
-        "holdHours": 0.9,
-        "worstPct": -4.3,
-        "adds": 141,
-        "addsLosing": 65,
+        "profitFactor": 1.5,
+        "holdHours": 0.2,
+        "worstPct": -4.4,
+        "adds": 85,
+        "addsLosing": 42,
         "liquidations": 0,
         "coins": [
           "BTC",
@@ -781,6 +808,7 @@
         "longShare": 40,
         "fillsFrom": 1795787634640,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           14
@@ -790,10 +818,10 @@
         "sharpe": 77,
         "drawdown": 46,
         "risk": 21,
-        "consistency": 54
+        "consistency": 58
       },
       "days": 30,
-      "sharpe": 3.43,
+      "sharpe": 3.36,
       "drawdown": 24.41,
       "winDays": 53.3,
       "leverage": 1.54
@@ -802,24 +830,25 @@
       "address": "0x9a12c794fba37287b3e7c1e86149d8b79770ebad",
       "name": "0x9a12",
       "rank": 15,
-      "score": 50,
+      "score": 51,
       "info": {
-        "equity": 1055136,
-        "allTimePnl": 435361,
-        "net": 2018564,
-        "gross": 2018564,
-        "upnlPct": 16.8,
+        "equity": 1051815,
+        "allTimePnl": 432041,
+        "net": 2015091,
+        "gross": 2015091,
+        "upnlPct": 16.5,
         "top": {
           "coin": "BTC",
           "long": true,
-          "value": 1359985,
+          "value": 1356837,
           "entry": 44972.6,
           "hedgedPct": 0
         },
-        "otherNotional": 658580,
+        "otherNotional": 658254,
         "stops": 0,
         "trips": 6,
         "unpaired": 2,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": 106.3,
@@ -835,6 +864,7 @@
         "longShare": 100,
         "fillsFrom": 1795771619319,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           15
@@ -844,10 +874,10 @@
         "sharpe": 46,
         "drawdown": 31,
         "risk": 62,
-        "consistency": 75
+        "consistency": 77
       },
       "days": 30,
-      "sharpe": 2.2,
+      "sharpe": 2.23,
       "drawdown": 38.79,
       "winDays": 56.7,
       "leverage": 1.29
@@ -856,17 +886,17 @@
       "address": "0xf02d16a272a842f8bac1d9a9e773aba1933454c6",
       "name": "0xf02d",
       "rank": 16,
-      "score": 48,
+      "score": 45,
       "info": {
-        "equity": 17538078,
-        "allTimePnl": -3851413,
-        "net": 15916460,
-        "gross": 15916460,
-        "upnlPct": 7.1,
+        "equity": 17484739,
+        "allTimePnl": -3904753,
+        "net": 15899900,
+        "gross": 15899900,
+        "upnlPct": 7,
         "top": {
           "coin": "HYPE",
           "long": true,
-          "value": 15916460,
+          "value": 15899900,
           "entry": 63.8027,
           "hedgedPct": 0
         },
@@ -874,6 +904,7 @@
         "stops": 0,
         "trips": 3,
         "unpaired": 1,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": 4.3,
@@ -887,6 +918,7 @@
         "longShare": 99,
         "fillsFrom": 1796053649658,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           16
@@ -896,12 +928,12 @@
         "sharpe": 38,
         "drawdown": 27,
         "risk": 65,
-        "consistency": 75
+        "consistency": 58
       },
       "days": 30,
-      "sharpe": 1.97,
-      "drawdown": 39.33,
-      "winDays": 56.7,
+      "sharpe": 1.85,
+      "drawdown": 40.04,
+      "winDays": 53.3,
       "leverage": 0.91
     },
     {
@@ -910,27 +942,28 @@
       "rank": 17,
       "score": 44,
       "info": {
-        "equity": 24219766,
-        "allTimePnl": 9719767,
-        "net": 64482921,
-        "gross": 82908391,
-        "upnlPct": 41.4,
+        "equity": 24078287,
+        "allTimePnl": 9578288,
+        "net": 64328852,
+        "gross": 82747306,
+        "upnlPct": 41,
         "top": {
           "coin": "BTC",
           "long": true,
-          "value": 73695656,
+          "value": 73538079,
           "entry": 42926.3,
           "hedgedPct": 0
         },
-        "otherNotional": 9212735,
+        "otherNotional": 9209227,
         "stops": 0,
         "trips": 0,
         "unpaired": 1,
+        "gaps": 2,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
         "worstPct": null,
-        "adds": 5,
+        "adds": 0,
         "addsLosing": 0,
         "liquidations": 0,
         "coins": [
@@ -940,6 +973,7 @@
         "longShare": 94,
         "fillsFrom": 1796481596646,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           17
@@ -952,10 +986,10 @@
         "consistency": 23
       },
       "days": 21,
-      "sharpe": 3.65,
+      "sharpe": 3.6,
       "drawdown": 45.16,
       "winDays": 47.6,
-      "leverage": 3.04
+      "leverage": 3.05
     },
     {
       "address": "0x31ca8395cf837de08b24da3f660e77761dfb974b",
@@ -963,37 +997,39 @@
       "rank": 18,
       "score": 44,
       "info": {
-        "equity": 3034213,
-        "allTimePnl": -4762872,
-        "net": 529760,
-        "gross": 2897625,
+        "equity": 3033141,
+        "allTimePnl": -4763944,
+        "net": 538372,
+        "gross": 2895479,
         "upnlPct": -1,
         "top": {
           "coin": "USELESS",
           "long": false,
-          "value": 66554,
+          "value": 66380,
           "entry": 0.090085,
           "hedgedPct": 0
         },
         "otherNotional": 0,
         "stops": 0,
-        "trips": 17,
+        "trips": 22,
         "unpaired": 108,
-        "winRate": null,
-        "profitFactor": null,
-        "holdHours": 1.8,
+        "gaps": 6,
+        "winRate": 68,
+        "profitFactor": 0.66,
+        "holdHours": 0.8,
         "worstPct": 0,
-        "adds": 169,
-        "addsLosing": 111,
+        "adds": 241,
+        "addsLosing": 133,
         "liquidations": 0,
         "coins": [
           "MOVE",
-          "CHIP",
-          "DYM"
+          "DYM",
+          "CHIP"
         ],
-        "longShare": 58,
-        "fillsFrom": 1798282248391,
+        "longShare": 60,
+        "fillsFrom": 1798288871467,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           18
@@ -1002,91 +1038,38 @@
       "parts": {
         "sharpe": 0,
         "drawdown": 92,
-        "risk": 85,
+        "risk": 84,
         "consistency": 0
       },
       "days": 30,
-      "sharpe": -9.96,
+      "sharpe": -10.09,
       "drawdown": 9.51,
       "winDays": 30,
-      "leverage": 0.96
-    },
-    {
-      "address": "0x023a3d058020fb76cca98f01b3c48c8938a22355",
-      "name": "0x023a",
-      "rank": 19,
-      "score": 39,
-      "info": {
-        "equity": 2222553,
-        "allTimePnl": 64069618,
-        "net": -529053,
-        "gross": 4740829,
-        "upnlPct": 2.9,
-        "top": {
-          "coin": "ETH",
-          "long": true,
-          "value": 1235761,
-          "entry": 1683.33,
-          "hedgedPct": 0
-        },
-        "otherNotional": 2093,
-        "stops": 0,
-        "trips": 0,
-        "unpaired": 36,
-        "winRate": null,
-        "profitFactor": null,
-        "holdHours": null,
-        "worstPct": null,
-        "adds": 322,
-        "addsLosing": 94,
-        "liquidations": 0,
-        "coins": [
-          "HYPE",
-          "BTC",
-          "ETH"
-        ],
-        "longShare": 8,
-        "fillsFrom": 1796478195010,
-        "fillsCapped": true,
-        "sameAs": null,
-        "ranks": [
-          19
-        ]
-      },
-      "parts": {
-        "sharpe": 8,
-        "drawdown": 69,
-        "risk": 44,
-        "consistency": 54
-      },
-      "days": 30,
-      "sharpe": -1.85,
-      "drawdown": 16.46,
-      "winDays": 53.3,
-      "leverage": 2.13
+      "leverage": 0.95
     },
     {
       "address": "0x810cc4084a961173963e5fec9249203abaf31de1",
       "name": "0x810c",
-      "rank": 20,
+      "rank": 19,
       "score": 39,
       "info": {
-        "equity": 1925194,
-        "allTimePnl": 899484,
-        "net": 1065655,
-        "gross": 1065655,
-        "upnlPct": 3.1,
+        "equity": 1921395,
+        "allTimePnl": 895685,
+        "net": 1063499,
+        "gross": 1063499,
+        "upnlPct": 3,
         "top": {
           "coin": "ZEC",
           "long": true,
-          "value": 865572,
+          "value": 863576,
           "entry": 757.7812,
           "hedgedPct": 0
         },
-        "otherNotional": 200083,
+        "otherNotional": 199923,
         "stops": 1,
         "trips": 76,
         "unpaired": 1,
+        "gaps": 0,
         "winRate": 30,
         "profitFactor": 0.7,
         "holdHours": 1.2,
@@ -1102,9 +1085,10 @@
         "longShare": 71,
         "fillsFrom": 1795832472588,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
-          20
+          19
         ]
       },
       "parts": {
@@ -1122,18 +1106,18 @@
     {
       "address": "0x218a65e21eddeece7a9df38c6bbdd89f692b7da2",
       "name": "BTC空頭",
-      "rank": 21,
+      "rank": 20,
       "score": 38,
       "info": {
-        "equity": 16080916,
-        "allTimePnl": 34832521,
-        "net": -55154951,
-        "gross": 55154951,
-        "upnlPct": 150.6,
+        "equity": 16154607,
+        "allTimePnl": 34906212,
+        "net": -55079051,
+        "gross": 55079051,
+        "upnlPct": 150.3,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 55146354,
+          "value": 55070467,
           "entry": 71628.9,
           "hedgedPct": 0
         },
@@ -1141,6 +1125,7 @@
         "stops": 1,
         "trips": 0,
         "unpaired": 2,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
@@ -1155,22 +1140,79 @@
         "longShare": 0,
         "fillsFrom": 1796298263308,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
-          21
+          20
         ]
       },
       "parts": {
         "sharpe": 65,
         "drawdown": 19,
         "risk": 21,
-        "consistency": 35
+        "consistency": 37
       },
       "days": 30,
-      "sharpe": 2.87,
+      "sharpe": 2.91,
       "drawdown": 51.45,
       "winDays": 50,
-      "leverage": 3.44
+      "leverage": 3.41
+    },
+    {
+      "address": "0x023a3d058020fb76cca98f01b3c48c8938a22355",
+      "name": "0x023a",
+      "rank": 21,
+      "score": 37,
+      "info": {
+        "equity": 2220293,
+        "allTimePnl": 64067359,
+        "net": -533228,
+        "gross": 4736149,
+        "upnlPct": 2.8,
+        "top": {
+          "coin": "ETH",
+          "long": true,
+          "value": 1233058,
+          "entry": 1683.33,
+          "hedgedPct": 0
+        },
+        "otherNotional": 2092,
+        "stops": 0,
+        "trips": 1,
+        "unpaired": 37,
+        "gaps": 0,
+        "winRate": null,
+        "profitFactor": null,
+        "holdHours": 0,
+        "worstPct": null,
+        "adds": 396,
+        "addsLosing": 147,
+        "liquidations": 0,
+        "coins": [
+          "BTC",
+          "HYPE",
+          "ETH"
+        ],
+        "longShare": 4,
+        "fillsFrom": 1796478195010,
+        "fillsCapped": true,
+        "unread": [],
+        "sameAs": null,
+        "ranks": [
+          21
+        ]
+      },
+      "parts": {
+        "sharpe": 8,
+        "drawdown": 69,
+        "risk": 44,
+        "consistency": 37
+      },
+      "days": 30,
+      "sharpe": -1.89,
+      "drawdown": 16.49,
+      "winDays": 50,
+      "leverage": 2.13
     },
     {
       "address": "0x9aa589355bf745db9784c8ef3c646360f11b58af",
@@ -1178,37 +1220,39 @@
       "rank": 22,
       "score": 26,
       "info": {
-        "equity": 8674314,
-        "allTimePnl": 4238995,
-        "net": -14807671,
-        "gross": 17588204,
-        "upnlPct": -9.4,
+        "equity": 8696290,
+        "allTimePnl": 4260971,
+        "net": -14783622,
+        "gross": 17556549,
+        "upnlPct": -9.1,
         "top": {
           "coin": "ETH",
           "long": false,
-          "value": 7948492,
+          "value": 7936067,
           "entry": 1431.49,
           "hedgedPct": 0
         },
-        "otherNotional": 737240,
+        "otherNotional": 733401,
         "stops": 0,
         "trips": 0,
         "unpaired": 11,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
         "worstPct": null,
-        "adds": 115,
-        "addsLosing": 51,
+        "adds": 526,
+        "addsLosing": 235,
         "liquidations": 0,
         "coins": [
           "ZEC",
           "ETH",
           "HYPE"
         ],
-        "longShare": 4,
+        "longShare": 6,
         "fillsFrom": 1797854103546,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           22
@@ -1221,8 +1265,8 @@
         "consistency": 10
       },
       "days": 30,
-      "sharpe": -2.33,
-      "drawdown": 36.12,
+      "sharpe": -2.31,
+      "drawdown": 36,
       "winDays": 43.3,
       "leverage": 1.94
     },
@@ -1230,17 +1274,17 @@
       "address": "0x7df034b39420cb594128b3428c501dae8176ceb3",
       "name": "0x7df0",
       "rank": 23,
-      "score": 23,
+      "score": 24,
       "info": {
-        "equity": 1072839,
-        "allTimePnl": 631670,
-        "net": -2950045,
-        "gross": 2950045,
-        "upnlPct": -16.7,
+        "equity": 1079472,
+        "allTimePnl": 638303,
+        "net": -2945384,
+        "gross": 2945384,
+        "upnlPct": -16.2,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 1876296,
+          "value": 1874981,
           "entry": 46033.4,
           "hedgedPct": 0
         },
@@ -1248,10 +1292,11 @@
         "stops": 0,
         "trips": 12,
         "unpaired": 13,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": 57.5,
-        "worstPct": -9.9,
+        "worstPct": -9.8,
         "adds": 16,
         "addsLosing": 6,
         "liquidations": 0,
@@ -1263,6 +1308,7 @@
         "longShare": 0,
         "fillsFrom": 1795787197516,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           23
@@ -1271,14 +1317,14 @@
       "parts": {
         "sharpe": 27,
         "drawdown": 15,
-        "risk": 19,
-        "consistency": 35
+        "risk": 21,
+        "consistency": 37
       },
       "days": 30,
-      "sharpe": 0.25,
-      "drawdown": 58.45,
+      "sharpe": 0.28,
+      "drawdown": 57.83,
       "winDays": 50,
-      "leverage": 2.76
+      "leverage": 2.73
     },
     {
       "address": "0x082e843a431aef031264dc232693dd710aedca88",
@@ -1286,15 +1332,15 @@
       "rank": 24,
       "score": 23,
       "info": {
-        "equity": 20883280,
-        "allTimePnl": 31790017,
-        "net": 95430502,
-        "gross": 95430502,
-        "upnlPct": 201.4,
+        "equity": 20857798,
+        "allTimePnl": 31764535,
+        "net": 95414769,
+        "gross": 95414769,
+        "upnlPct": 201.6,
         "top": {
           "coin": "HYPE",
           "long": true,
-          "value": 95430502,
+          "value": 95414769,
           "entry": 38.6755,
           "hedgedPct": 0
         },
@@ -1302,6 +1348,7 @@
         "stops": 0,
         "trips": 0,
         "unpaired": 0,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
@@ -1313,6 +1360,7 @@
         "longShare": null,
         "fillsFrom": null,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           24
@@ -1322,13 +1370,13 @@
         "sharpe": 42,
         "drawdown": 4,
         "risk": 8,
-        "consistency": 35
+        "consistency": 37
       },
       "days": 30,
-      "sharpe": 1.98,
+      "sharpe": 1.97,
       "drawdown": 64.72,
       "winDays": 50,
-      "leverage": 4.56
+      "leverage": 4.57
     },
     {
       "address": "0xd4c1f7e8d876c4749228d515473d36f919583d1d",
@@ -1336,28 +1384,29 @@
       "rank": 25,
       "score": 19,
       "info": {
-        "equity": 4763542,
-        "allTimePnl": 29514108,
-        "net": -20599915,
-        "gross": 20805621,
-        "upnlPct": -9.7,
+        "equity": 4796749,
+        "allTimePnl": 29547315,
+        "net": -20568215,
+        "gross": 20770834,
+        "upnlPct": -9,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 9291391,
-          "entry": 49208.7,
+          "value": 9287786,
+          "entry": 49209.6,
           "hedgedPct": 0
         },
         "otherNotional": 0,
         "stops": 0,
-        "trips": 4,
+        "trips": 5,
         "unpaired": 25,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
-        "holdHours": 4.2,
+        "holdHours": 5.3,
         "worstPct": 0,
-        "adds": 224,
-        "addsLosing": 68,
+        "adds": 377,
+        "addsLosing": 172,
         "liquidations": 0,
         "coins": [
           "BTC",
@@ -1367,6 +1416,7 @@
         "longShare": 1,
         "fillsFrom": 1798264845727,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           25
@@ -1376,29 +1426,29 @@
         "sharpe": 23,
         "drawdown": 0,
         "risk": 23,
-        "consistency": 35
+        "consistency": 37
       },
       "days": 30,
-      "sharpe": 0.15,
+      "sharpe": 0.18,
       "drawdown": 103.85,
       "winDays": 50,
-      "leverage": 4.37
+      "leverage": 4.33
     },
     {
       "address": "0x654016a8c9fcf0c4cb7ed6078aba21f7f399f7b7",
       "name": "0x6540",
       "rank": 26,
-      "score": 15,
+      "score": 14,
       "info": {
-        "equity": 3728229,
-        "allTimePnl": -1823923,
-        "net": 10237279,
-        "gross": 10237279,
-        "upnlPct": -7.4,
+        "equity": 3713723,
+        "allTimePnl": -1838430,
+        "net": 10220581,
+        "gross": 10220581,
+        "upnlPct": -7.8,
         "top": {
           "coin": "BTC",
           "long": true,
-          "value": 5218188,
+          "value": 5208759,
           "entry": 52936.8,
           "hedgedPct": 0
         },
@@ -1406,6 +1456,7 @@
         "stops": 0,
         "trips": 0,
         "unpaired": 8,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
         "holdHours": null,
@@ -1421,6 +1472,7 @@
         "longShare": 100,
         "fillsFrom": 1795774522566,
         "fillsCapped": false,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           26
@@ -1429,14 +1481,14 @@
       "parts": {
         "sharpe": 12,
         "drawdown": 12,
-        "risk": 25,
+        "risk": 23,
         "consistency": 10
       },
       "days": 30,
-      "sharpe": -1.63,
+      "sharpe": -1.66,
       "drawdown": 59.59,
       "winDays": 43.3,
-      "leverage": 2.75
+      "leverage": 2.76
     },
     {
       "address": "0x27c9fa86c91b84ddfa15de58c482ff662498d65d",
@@ -1444,37 +1496,39 @@
       "rank": 27,
       "score": 14,
       "info": {
-        "equity": 3899484,
-        "allTimePnl": 8025339,
-        "net": -14492282,
-        "gross": 31346657,
-        "upnlPct": -18,
+        "equity": 3914392,
+        "allTimePnl": 8040248,
+        "net": -14847320,
+        "gross": 31689951,
+        "upnlPct": -17.4,
         "top": {
           "coin": "BTC",
           "long": false,
-          "value": 7644631,
-          "entry": 46726.8,
+          "value": 7632816,
+          "entry": 46727.5,
           "hedgedPct": 0
         },
-        "otherNotional": 9895077,
+        "otherNotional": 9891587,
         "stops": 0,
-        "trips": 2,
-        "unpaired": 74,
+        "trips": 4,
+        "unpaired": 76,
+        "gaps": 0,
         "winRate": null,
         "profitFactor": null,
-        "holdHours": 1.3,
-        "worstPct": null,
-        "adds": 906,
-        "addsLosing": 468,
+        "holdHours": 3.5,
+        "worstPct": 0,
+        "adds": 988,
+        "addsLosing": 520,
         "liquidations": 0,
         "coins": [
           "xyz:NVDA",
           "SOL",
           "TAO"
         ],
-        "longShare": 21,
+        "longShare": 26,
         "fillsFrom": 1798299438864,
         "fillsCapped": true,
+        "unread": [],
         "sameAs": null,
         "ranks": [
           27
@@ -1487,19 +1541,21 @@
         "consistency": 17
       },
       "days": 30,
-      "sharpe": 0.05,
+      "sharpe": 0.06,
       "drawdown": 61.97,
       "winDays": 46.7,
-      "leverage": 5.49
+      "leverage": 5.59
     }
   ],
   "consensus": {
     "size": 6,
     "long": 0,
-    "short": 5,
+    "short": 4,
+    "copies": 1,
+    "unread": 0,
     "coin": "BTC",
     "coinLong": false,
-    "coinCount": 3
+    "coinCount": 2
   },
   "history": {
     "0xab81fef97356d57cd30f8ceb15285b988682c608": [
@@ -1562,13 +1618,13 @@
         "r": 10
       }
     ],
-    "0x757df2c060ec6c7ba898fa6570aa98c1f46294ba": [
+    "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e": [
       {
         "d": "2026-12-27",
         "r": 11
       }
     ],
-    "0xaf0fdd39e5d92499b0ed9f68693da99c0ec1e92e": [
+    "0x757df2c060ec6c7ba898fa6570aa98c1f46294ba": [
       {
         "d": "2026-12-27",
         "r": 12
@@ -1610,19 +1666,19 @@
         "r": 18
       }
     ],
-    "0x023a3d058020fb76cca98f01b3c48c8938a22355": [
+    "0x810cc4084a961173963e5fec9249203abaf31de1": [
       {
         "d": "2026-12-27",
         "r": 19
       }
     ],
-    "0x810cc4084a961173963e5fec9249203abaf31de1": [
+    "0x218a65e21eddeece7a9df38c6bbdd89f692b7da2": [
       {
         "d": "2026-12-27",
         "r": 20
       }
     ],
-    "0x218a65e21eddeece7a9df38c6bbdd89f692b7da2": [
+    "0x023a3d058020fb76cca98f01b3c48c8938a22355": [
       {
         "d": "2026-12-27",
         "r": 21

@@ -18,18 +18,34 @@ import { inspect } from './update-pool.js';
 /** @typedef {{rankedAt:string, listDate:string, ranked:number, total:number, board:Entry[], all:Detail[],
  *   consensus:ReturnType<typeof consensusOf>|null, history:Record<string, {d:string, r:number}[]>}} Ranking */
 
-const FILL_PAGES = 4;
+// The API keeps only an account's 10,000 most recent fills, so five pages reach the present.
+const FILL_PAGES = 5;
 const FILL_PAGE = 2000;
 
 /** Optional reads: a failure gives null, it never stops the ranking. @template T @param {() => Promise<T>} f @returns {Promise<T|null>} */
 const maybe = (f) => f().catch(() => null);
 
-/** Everything insightOf needs for one account. @param {string} user @param {number} now */
-export async function gather(user, now) {
+/** Everything insightOf needs for one account. @param {string} user @param {number} now @param {string[]} dexes the other perp markets */
+export async function gather(user, now, dexes) {
   const main = await maybe(() => info({ type: 'clearinghouseState', user }));
-  const xyz = await maybe(() => info({ type: 'clearinghouseState', user, dex: 'xyz' }));
+  if (!main) return null;
+  /** One unreadable market makes the whole set unreadable: a partial sum would look complete. @type {any[]|null} */
+  let others = [];
+  for (const dex of dexes) {
+    const state = await maybe(() => info({ type: 'clearinghouseState', user, dex }));
+    if (!state) { others = null; break; }
+    others.push({ dex, state });
+  }
   const spot = await maybe(() => info({ type: 'spotClearinghouseState', user }));
-  const orders = await maybe(() => info({ type: 'frontendOpenOrders', user }));
+  // Orders are per market too; only markets with a position can hold a stop for one.
+  /** @type {any[]|null} */
+  let orders = await maybe(() => info({ type: 'frontendOpenOrders', user }));
+  for (const o of others ?? []) {
+    if (!orders || !o.state.assetPositions?.length) continue;
+    const more = await maybe(() => info({ type: 'frontendOpenOrders', user, dex: o.dex }));
+    orders = Array.isArray(orders) && Array.isArray(more) ? [...orders, ...more] : null;
+  }
+  if (!others || !Array.isArray(orders)) orders = null;
   const portfolio = await maybe(() => info({ type: 'portfolio', user }));
   /** @type {any[]|null} */
   let fills = [];
@@ -48,11 +64,10 @@ export async function gather(user, now) {
     from = last;
     capped = page === FILL_PAGES - 1;
   }
-  if (!main) return null;
   const positions = parsePositions(main);
   /** @type {Record<string, number>} */
   const entries = {};
-  for (const raw of [main, xyz]) for (const { position: p } of raw?.assetPositions ?? []) entries[String(p.coin)] = Number(p.entryPx);
+  for (const raw of [main, ...(others ?? []).map((o) => o.state)]) for (const { position: p } of raw?.assetPositions ?? []) entries[String(p.coin)] = Number(p.entryPx);
   /** @param {'month'|'allTime'} k */
   const last = (k) => {
     try {
@@ -61,7 +76,7 @@ export async function gather(user, now) {
     } catch { return null; }
   };
   return {
-    address: user, positions, other: xyz ? parsePositions(xyz) : null, entries, spot, orders: Array.isArray(orders) ? orders : null,
+    address: user, positions, other: others ? others.flatMap((o) => parsePositions(o.state)) : null, entries, spot, orders,
     fills, fillsCapped: capped, equity: last('month')?.equity ?? null, allTimePnl: last('allTime')?.pnl ?? null,
   };
 }
@@ -71,7 +86,10 @@ export async function buildRankingWithInsights(list, incumbents, now, past = {})
   const ranking = await buildRanking(list, incumbents, now);
   // The ranking itself must be written even if this extra part breaks.
   try {
-  const gathered = await settle(ranking.all.map((e) => e.address), (a) => gather(a, now));
+  const listed = await maybe(() => info({ type: 'perpDexs', user: '' }));
+  if (!Array.isArray(listed)) throw new Error('the list of perp markets could not be read');
+  const dexes = listed.flatMap((d) => (d?.name ? [String(d.name)] : []));
+  const gathered = await settle(ranking.all.map((e) => e.address), (a) => gather(a, now, dexes));
   const hist = history(past, ranking.all, now);
   /** @type {{rank:number, sizes:Record<string, number>}[]} */
   const books = [];
@@ -83,8 +101,7 @@ export async function buildRankingWithInsights(list, incumbents, now, past = {})
   });
   const dup = duplicates(books);
   for (const e of ranking.all) if (e.info) e.info.sameAs = dup.get(e.rank) ?? null;
-  const onBoard = ranking.board.map((b) => ranking.all.find((e) => e.address === b.address)?.info).filter((x) => x != null);
-  ranking.consensus = onBoard.length ? consensusOf(onBoard) : null;
+  ranking.consensus = consensusOf(ranking.board.map((b) => ({ rank: b.rank, info: ranking.all.find((e) => e.address === b.address)?.info ?? null })));
   ranking.history = hist;
   } catch (e) {
     console.error('insights failed, ranking kept without them:', e);

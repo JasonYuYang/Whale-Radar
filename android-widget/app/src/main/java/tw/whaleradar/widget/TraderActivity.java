@@ -74,9 +74,11 @@ public class TraderActivity extends Activity {
         if (info == null) {
             text(box, getString(R.string.trader_know_none), 14, false, R.color.sub, 0);
         } else {
-            List<Notes.Note> warn = Notes.warnings(info, words);
+            List<Notes.Note> warn = Notes.warnings(info, ZoneId.systemDefault(), words);
+            String unread = Notes.unread(info, words);
+            if (!unread.isEmpty()) text(box, "⚠ " + unread, 14, true, R.color.warn, 6);
             for (Notes.Note n : warn) text(box, "⚠ " + n.tag + "　" + n.line, 14, true, R.color.warn, 6);
-            if (warn.isEmpty()) text(box, getString(R.string.trader_know_clear), 14, false, R.color.sub, 0);
+            if (warn.isEmpty() && unread.isEmpty()) text(box, getString(R.string.trader_know_clear), 14, false, R.color.sub, 0);
             for (String f : Notes.facts(info, ZoneId.systemDefault(), words)) text(box, "· " + f, 13, false, R.color.ink, 6);
             text(box, getString(R.string.trader_know_when), 12, false, R.color.sub, 6);
         }

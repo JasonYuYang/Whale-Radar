@@ -47,6 +47,23 @@ test('an order filled in pieces is one add; a liquidation in several fills is on
   assert.equal(r.liquidations, 1);
 });
 
+test('fills missing in the middle (TWAP) do not become trips, holding times or adds', () => {
+  const r = tripsOf([
+    fill(0, 'HYPE', 'B', 60, 10, 0, 'Open Long', 0, { oid: 1 }),
+    fill(1, 'HYPE', 'A', 61, 10, 10, 'Close Long', 10, { oid: 2 }),
+    // opened by TWAP, unseen: the next fill starts from 50 although the coin was flat
+    fill(30, 'HYPE', 'B', 55, 5, 50, 'Open Long', 0, { oid: 3 }),
+    fill(31, 'HYPE', 'A', 50, 55, 55, 'Close Long', -400, { oid: 4 }),
+    // closed by TWAP, unseen: tracked 20 but the next fill starts flat
+    fill(40, 'BTC', 'B', 100, 20, 0, 'Open Long', 0, { oid: 5 }),
+    fill(50, 'BTC', 'B', 100, 1, 0, 'Open Long', 0, { oid: 6 }),
+    fill(52, 'BTC', 'A', 101, 1, 1, 'Close Long', 1, { oid: 7 }),
+  ], ME);
+  assert.equal(r.gaps, 2);
+  assert.deepEqual(r.trips.map((t) => [t.coin, t.hours]), [['HYPE', 1], ['BTC', 2]]);
+  assert.equal(r.adds, 0, 'the fill after the break is not an add: its entry is unknown');
+});
+
 test('a position already open at the first fill is not counted as a trip', () => {
   const r = tripsOf([
     fill(5, 'BTC', 'A', 100, 3, 3, 'Close Long', 50),
@@ -84,7 +101,7 @@ const base = { address: ME, other: null, entries: { HYPE: 59 }, spot: null, orde
 test('a short covered by spot of the same coin is reported as hedged', () => {
   const i = insightOf({ ...base, positions: [pos('HYPE', -100, 6000, -140)], spot: { balances: [{ coin: 'HYPE', total: '95' }, { coin: 'USDC', total: '9' }] } });
   assert.deepEqual(i.top, { coin: 'HYPE', long: false, value: 6000, entry: 59, hedgedPct: 95 });
-  assert.equal(i.upnlPct, -14);
+  assert.equal(i.upnlPct, -0.7, 'the loss on the offset part is not a loss');
   assert.equal(i.net, -300, 'only the part spot does not offset counts as a bet');
 });
 
@@ -116,13 +133,16 @@ test('no win rate below 20 round trips; only stop orders count as stops', () => 
   assert.equal(b.stops, 1);
 });
 
-test('unreadable extras give nulls, never invented numbers', () => {
-  const i = insightOf({ ...base, positions: [pos('BTC', 1, 500, 0)], equity: null, allTimePnl: null });
-  assert.equal(i.equity, null);
-  assert.equal(i.upnlPct, null);
-  assert.equal(i.stops, null);
-  assert.equal(i.holdHours, null);
-  assert.equal(i.fillsFrom, null);
+test('what could not be read is null and named, never a zero', () => {
+  const i = insightOf({ ...base, positions: [pos('BTC', -1, 500, -100)], equity: null, allTimePnl: null });
+  assert.deepEqual(i.unread, ['fills', 'spot', 'other', 'orders', 'equity']);
+  for (const k of ['equity', 'upnlPct', 'stops', 'holdHours', 'fillsFrom', 'trips', 'adds', 'addsLosing', 'liquidations', 'gaps', 'unpaired', 'otherNotional', 'winRate']) {
+    assert.equal(/** @type {any} */ (i)[k], null, k);
+  }
+  assert.equal(i.top?.hedgedPct, null);
+  const read = insightOf({ ...base, positions: [pos('BTC', -1, 500, -100)], other: [], spot: { balances: [] }, orders: [], fills: [] });
+  assert.deepEqual(read.unread, []);
+  assert.deepEqual([read.trips, read.adds, read.liquidations, read.otherNotional, read.stops, read.top?.hedgedPct, read.upnlPct], [0, 0, 0, 0, 0, 0, -10]);
 });
 
 test('accounts with the same sizes in two coins are flagged as one operator', () => {
@@ -135,10 +155,11 @@ test('accounts with the same sizes in two coins are flagged as one operator', ()
   assert.deepEqual([...d], [[4, 1], [5, 1]]);
 });
 
-test('consensus counts sides and the most common top position', () => {
-  const t = (/** @type {string} */ coin, /** @type {boolean} */ long) => ({ coin, long });
-  const c = consensusOf([{ net: -5, top: t('BTC', false) }, { net: -1, top: t('HYPE', false) }, { net: 2, top: t('HYPE', true) }, { net: -9, top: t('BTC', false) }, { net: 0, top: null }]);
-  assert.deepEqual(c, { size: 5, long: 1, short: 3, coin: 'BTC', coinLong: false, coinCount: 2 });
+test('consensus counts sides and the most common top position; copies and unread accounts are set apart', () => {
+  /** @param {number} rank @param {number} net @param {string|null} coin @param {boolean} long @param {number|null} [sameAs] */
+  const m = (rank, net, coin, long, sameAs = null) => ({ rank, info: { ...insightOf({ ...base, positions: [] }), net, top: coin ? { coin, long, value: 1, entry: 1, hedgedPct: 0 } : null, sameAs } });
+  const c = consensusOf([m(1, -5, 'BTC', false), m(2, -1, 'HYPE', false), m(3, 2, 'HYPE', true), m(4, -9, 'BTC', false, 1), m(5, 0, null, false), m(8, -3, 'BTC', false, 7), { rank: 9, info: null }]);
+  assert.deepEqual(c, { size: 7, long: 1, short: 3, copies: 1, unread: 1, coin: 'BTC', coinLong: false, coinCount: 2 });
 });
 
 test('rank history keeps one entry per Taipei day and the last seven', () => {
