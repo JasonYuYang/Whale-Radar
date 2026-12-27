@@ -148,17 +148,19 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    /** 文字後面接編號。 */
+    /** 編號後面接文字。 */
     private View marked(TextView t, int n) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(0, dp(1), 0, dp(1));
-        t.setSingleLine(true);
-        l.addView(t);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
-        p.leftMargin = dp(4);
+        // 編號放前面：螢幕窄、字放大時被截掉的是文字尾巴，不是編號
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(side(10), side(10));
+        p.rightMargin = dp(4);
         l.addView(badge(n, R.color.accent, 10), p);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.addView(t);
         return l;
     }
 
@@ -167,7 +169,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(side(10), side(10));
         p.bottomMargin = dp(3);
         l.addView(badge(n, R.color.accent, 10), p);
         l.addView(v, new LinearLayout.LayoutParams(w, h));
@@ -193,7 +195,7 @@ public class MainActivity extends Activity {
         String[] kv = item.split("\\|", 2);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(side(12), side(12));
         bp.rightMargin = dp(10);
         bp.topMargin = dp(1);
         row.addView(badge(n, color, 12), bp);
@@ -270,6 +272,11 @@ public class MainActivity extends Activity {
         d.setColor(getColor(color));
         d.setCornerRadius(dp(radiusDp));
         return d;
+    }
+
+    /** 編號圓點的邊長跟著字級走：使用者把系統字體放大時不會切到數字。 */
+    private int side(float sp) {
+        return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp * 1.6f, getResources().getDisplayMetrics()));
     }
 
     private int dp(int v) {
