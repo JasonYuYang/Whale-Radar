@@ -49,23 +49,17 @@ public class MainActivity extends Activity {
         restrictedButton.setOnClickListener(v -> openSettings());
         box.addView(restrictedButton, margin(10, 0));
 
+        // 還沒放小工具的人是來加入的：按鈕放最上面。已經放了的人是來看說明的：按鈕放圖解後面
+        boolean fresh = !Jobs.hasWidgets(this);
+        if (fresh) addSection(box);
+
         // 圖解：一列和小工具一樣的示例，每個數字標上編號，下面照編號解釋
         box.addView(demo(words), margin(14, 0));
         String[] legend = getResources().getStringArray(R.array.help_legend);
         heading(box, R.string.help_legend_title);
         for (int i = 0; i < legend.length; i++) numbered(box, i + 1, legend[i], R.color.accent);
 
-        // 加到主畫面：兩張有尺寸示意的卡，並排
-        AppWidgetManager m = AppWidgetManager.getInstance(this);
-        heading(box, R.string.help_add_title);
-        if (m.isRequestPinAppWidgetSupported()) {
-            LinearLayout tiles = new LinearLayout(this);
-            tiles.setOrientation(LinearLayout.HORIZONTAL);
-            tiles.addView(tile(m, R.string.main_add_large, R.string.help_tile_large, 44, true, LargeWidget.class), weight(0, 6));
-            tiles.addView(tile(m, R.string.main_add_medium, R.string.help_tile_medium, 24, false, MediumWidget.class), weight(6, 0));
-            box.addView(tiles, margin(4, 0));
-        }
-        text(box, getString(R.string.help_add_hint), 13, false, R.color.sub, 10);
+        if (!fresh) addSection(box);
 
         // 橘色警示：一張卡，一列一項，左邊是畫面上的字、右邊是意思
         heading(box, R.string.help_flags_title);
@@ -105,6 +99,20 @@ public class MainActivity extends Activity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
+    }
+
+    /** 加到主畫面：兩張有尺寸示意的卡，並排。 */
+    private void addSection(LinearLayout box) {
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        heading(box, R.string.help_add_title);
+        if (m.isRequestPinAppWidgetSupported()) {
+            LinearLayout tiles = new LinearLayout(this);
+            tiles.setOrientation(LinearLayout.HORIZONTAL);
+            tiles.addView(tile(m, R.string.main_add_large, R.string.help_tile_large, 44, true, LargeWidget.class), weight(0, 6));
+            tiles.addView(tile(m, R.string.main_add_medium, R.string.help_tile_medium, 24, false, MediumWidget.class), weight(6, 0));
+            box.addView(tiles, margin(4, 0));
+        }
+        text(box, getString(R.string.help_add_hint), 13, false, R.color.sub, 10);
     }
 
     /** 一列和小工具一樣的示例，數字是示例、不是真資料，所以標「示例」。 */
@@ -148,17 +156,19 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    /** 文字後面接編號。 */
+    /** 編號後面接文字。 */
     private View marked(TextView t, int n) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(0, dp(1), 0, dp(1));
-        t.setSingleLine(true);
-        l.addView(t);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
-        p.leftMargin = dp(4);
+        // 編號放前面：螢幕窄、字放大時被截掉的是文字尾巴，不是編號
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(side(10), side(10));
+        p.rightMargin = dp(4);
         l.addView(badge(n, R.color.accent, 10), p);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        l.addView(t);
         return l;
     }
 
@@ -167,7 +177,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(15), dp(15));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(side(10), side(10));
         p.bottomMargin = dp(3);
         l.addView(badge(n, R.color.accent, 10), p);
         l.addView(v, new LinearLayout.LayoutParams(w, h));
@@ -193,7 +203,7 @@ public class MainActivity extends Activity {
         String[] kv = item.split("\\|", 2);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(side(12), side(12));
         bp.rightMargin = dp(10);
         bp.topMargin = dp(1);
         row.addView(badge(n, color, 12), bp);
@@ -222,9 +232,11 @@ public class MainActivity extends Activity {
         slot.addView(block, new FrameLayout.LayoutParams(dp(44), dp(blockDp), Gravity.CENTER));
         t.addView(slot, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView name = label(getString(title), 15, true, ink);
+        name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(8), 0, 0);
         t.addView(name);
         TextView s = label(getString(sub), 12, false, ink);
+        s.setGravity(Gravity.CENTER);
         s.setAlpha(primary ? 0.85f : 0.6f);
         t.addView(s);
         t.setContentDescription(getString(title));
@@ -270,6 +282,11 @@ public class MainActivity extends Activity {
         d.setColor(getColor(color));
         d.setCornerRadius(dp(radiusDp));
         return d;
+    }
+
+    /** 編號圓點的邊長跟著字級走：使用者把系統字體放大時不會切到數字。 */
+    private int side(float sp) {
+        return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp * 1.6f, getResources().getDisplayMetrics()));
     }
 
     private int dp(int v) {

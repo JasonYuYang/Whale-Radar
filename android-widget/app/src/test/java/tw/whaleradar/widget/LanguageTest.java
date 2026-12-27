@@ -36,8 +36,33 @@ public class LanguageTest {
         Map<String, String> en = strings("values"), zh = strings("values-zh"), hant = strings("values-b+zh+Hant");
         assertEquals(zh, hant);
         assertEquals(en.keySet(), hant.keySet());
+        // 清單（說明頁的各段）也一樣：兩份中文相同，英文每一份的項數相同
+        Map<String, java.util.List<String>> enA = arrays("values"), zhA = arrays("values-zh"), hantA = arrays("values-b+zh+Hant");
+        assertEquals(zhA, hantA);
+        assertEquals(enA.keySet(), zhA.keySet());
+        assertTrue(zhA.containsKey("help_flags"));
+        for (String k : enA.keySet()) {
+            assertEquals(k, enA.get(k).size(), zhA.get(k).size());
+            // 說明頁用「|」把標題和說明分開：圖解和警示表格每一項都要有
+            if (!k.equals("help_steps")) for (String item : zhA.get(k)) assertTrue(item, item.indexOf('|') > 0);
+            if (!k.equals("help_steps")) for (String item : enA.get(k)) assertTrue(item, item.indexOf('|') > 0);
+        }
         assertEquals("大戶輪動雷達", hant.get("app_name"));
         assertEquals("Whale Radar", en.get("app_name"));
+    }
+
+    private static Map<String, java.util.List<String>> arrays(String dir) throws Exception {
+        File f = new File("src/main/res/" + dir + "/strings.xml");
+        NodeList list = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f).getElementsByTagName("string-array");
+        Map<String, java.util.List<String>> out = new TreeMap<>();
+        for (int i = 0; i < list.getLength(); i++) {
+            org.w3c.dom.Element e = (org.w3c.dom.Element) list.item(i);
+            java.util.List<String> items = new java.util.ArrayList<>();
+            NodeList it = e.getElementsByTagName("item");
+            for (int k = 0; k < it.getLength(); k++) items.add(it.item(k).getTextContent());
+            out.put(e.getAttribute("name"), items);
+        }
+        return out;
     }
 
     private static Map<String, String> strings(String dir) throws Exception {
