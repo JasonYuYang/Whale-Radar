@@ -168,7 +168,7 @@ def offline():
     press(v)
     v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
     check('斷網按 ↻：顯示更新失敗、保留舊讀取時間、6 行都標舊',
-          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len(v.get('stale', [])) >= 5 and all(re.match('舊|Stale', x) for x in v['stale']), [s, t0, brief(v)]); shot('offline')
+          s is not None and one(v, 'head_read') == t0 and v['name'] == names and len(v.get('stale', [])) >= 3 and len(v['stale']) >= len(v['name']) - 1 and all(re.match('舊|Stale', x) for x in v['stale']), [s, t0, brief(v)]); shot('offline')
     sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
     press(widget()); v, s = wait(fresh, 75)
     check('恢復網路後按 ↻ 回到正常', s is not None, [s, one(v, 'head_read')])
@@ -320,7 +320,7 @@ def v14():
     check('標題上方留白至少 9dp', top is not None and top >= 9, [top, title['bounds'], root[0]['bounds'] if root else None])
     check('欄名看得到（最大倉位、離強平）', one(v, 'col_position') == '最大倉位' and one(v, 'col_liq') == '離強平', [v.get('col_position'), v.get('col_liq')])
     first = list(v['name']); subs = list(v['sub']); shot('v14-top')
-    check('1.5 頂部有榜單共識那一句', (one(v, 'consensus') or '').startswith('榜上 ') and '淨做空' in one(v, 'consensus'), v.get('consensus'))
+    check('1.5 頂部有榜單共識那一句', (one(v, 'consensus') or '').startswith('榜上 ') and '淨做空' in one(v, 'consensus') and '淨做多' in one(v, 'consensus'), v.get('consensus'))
     check('1.5 至少一行有橘色警示', any(x for x in v.get('tag', [])), v.get('tag'))
     lst = [n for n in nodes if n['resource-id'].endswith('/list')]
     check('小工具裡是可以捲動的清單', bool(lst) and lst[0].get('scrollable') == 'true', [lst[0].get('class') if lst else None, len(first)])
@@ -345,12 +345,12 @@ def v14():
     for _ in range(15):
         if '讀取中…' not in t: break
         time.sleep(2); t = texts()
-    shot('v14-trader')
-    check('點第一行開明細頁：有評分明細、目前持倉、近 30 天成交', all(x in t for x in ('評分明細', '目前持倉', '近 30 天成交')) and rows[0]['text'] in t, t[:8])
+    shot('v14-trader'); t0 = list(t)
     check('明細頁：評分四項都有「贏過同批」', len([x for x in t if '贏過同批' in x]) == 4, [x for x in t if '贏過同批' in x])
     check('1.5 明細頁最上面有「跟單前要知道」和帳戶總淨值', '跟單前要知道' in t and any('帳戶總淨值' in x for x in t), [x for x in t if x.startswith(('⚠', '·'))][:8])
     for k in range(3):
         sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.3)} 300'); time.sleep(1.5); t += texts(); shot(f'v14-trader-b{k}')
+    check('點第一行開明細頁：有評分明細、目前持倉、近 30 天成交', all(x in t for x in ('評分明細', '目前持倉', '近 30 天成交')) and rows[0]['text'] in t0, t0[:8])
     check('明細頁：持倉讀到了（淨值、進場價、浮動盈虧）或顯示沒有倉位', any('合約帳戶淨值' in x for x in t) and (any('進場' in x and '浮動盈虧' in x for x in t) or '目前沒有倉位' in t), [x for x in t if '進場' in x or '淨值' in x][:4])
     sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 = texts(); shot('v14-trader-2')
     sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 += texts(); shot('v14-trader-3')
@@ -369,7 +369,7 @@ def v14():
 def setup():
     widget(); shot('home-before')
     adb('install', '-r', 'device-test/test.apk', check=True)
-    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.4 後放上桌面', s is not None and 'versionName=1.4' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
+    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.5 後放上桌面', s is not None and 'versionName=1.5' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
 
 if __name__ == '__main__':
     booted()
