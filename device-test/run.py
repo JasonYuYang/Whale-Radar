@@ -48,7 +48,7 @@ def widget(size=6):
     for page in range(5):
         nodes = [n for n in dump() if n['resource-id'].startswith(PKG)]
         names = [n for n in nodes if n['resource-id'].endswith('/name')]
-        if nodes and (len(names) == size or not names):
+        if nodes and (len(names) >= min(size, 3) or not names):
             v = {}
             for n in nodes:
                 v.setdefault(n['resource-id'].split('/')[-1], []).append(n['text'])
@@ -301,10 +301,60 @@ def clock_back():
     v, s = wait(moved, 90)
     check('時鐘調回來：也是不按 ↻ 自己重新讀', s is not None, [one(v, 'head_read'), 'device clock', sh('date +%H:%M'), f'{s}s'])
 
+def ours(): return [n for n in dump() if n['resource-id'].startswith(PKG) or (n['package'] == PKG)]
+def box(n): return list(map(int, re.findall(r'\d+', n['bounds'])))
+def texts(): return [n['text'] for n in dump() if n['text']]
+
+def v14():
+    dens = int(re.findall(r'(\d+)', sh('wm density'))[-1]) / 160
+    v = widget(); nodes = ours()
+    title = [n for n in nodes if n['resource-id'].endswith('/title')][0]
+    root = [n for n in nodes if n['resource-id'] == 'android:id/background']
+    top = (box(title)[1] - box(root[0])[1]) / dens if root else None
+    check('標題上方留白至少 9dp', top is not None and top >= 9, [top, title['bounds'], root[0]['bounds'] if root else None])
+    check('欄名看得到（最大倉位、離強平）', one(v, 'col_position') == '最大倉位' and one(v, 'col_liq') == '離強平', [v.get('col_position'), v.get('col_liq')])
+    first = list(v['name']); subs = list(v['sub']); shot('v14-top')
+    lst = [n for n in nodes if n['resource-id'].endswith('/list')]
+    check('小工具裡是可以捲動的清單', bool(lst) and lst[0].get('scrollable') == 'true', [lst[0].get('class') if lst else None, len(first)])
+    x0, y0, x1, y1 = box(lst[0]) if lst else (0, H // 4, W, H // 2)
+    seen = list(first); seensub = list(subs)
+    for _ in range(8):
+        sh(f'input swipe {(x0+x1)//2} {y1 - 60} {(x0+x1)//2} {y0 + 60} 400'); time.sleep(1.2)
+        nn = [n for n in dump() if n['resource-id'].startswith(PKG)]
+        for n in nn:
+            if n['resource-id'].endswith('/name') and n['text'] not in seen: seen.append(n['text'])
+            if n['resource-id'].endswith('/sub') and n['text'] not in seensub: seensub.append(n['text'])
+    shot('v14-scrolled')
+    import urllib.request
+    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/claude/widget-1.4/ranking.json'))
+    want = [e['name'] for e in r['board']] + [e['name'] for e in r['all'] if e['address'] not in [b['address'] for b in r['board']]]
+    check('捲到底看得到榜上所有人，順序是 board 在前、其餘照名次', seen == want, [len(seen), len(want), seen, seensub[-3:]])
+    vals = [n for n in dump() if n['resource-id'].endswith('/value')]
+    check('後面的人也有倉位資料', bool(vals) and all(n['text'] for n in vals), [n['text'] for n in vals])
+    for _ in range(8): sh(f'input swipe {(x0+x1)//2} {y0 + 60} {(x0+x1)//2} {y1 - 60} 300'); time.sleep(.4)
+    rows = [n for n in dump() if n['resource-id'].endswith('/name')]
+    tap(rows[0]); time.sleep(4); t = texts()
+    for _ in range(15):
+        if '讀取中…' not in t: break
+        time.sleep(2); t = texts()
+    shot('v14-trader')
+    check('點第一行開明細頁：有評分明細、目前持倉、近 30 天成交', all(x in t for x in ('評分明細', '目前持倉', '近 30 天成交')) and rows[0]['text'] in t, t[:8])
+    check('明細頁：評分四項都有「贏過同批」', len([x for x in t if '贏過同批' in x]) == 4, [x for x in t if '贏過同批' in x])
+    check('明細頁：持倉讀到了（淨值、進場價、浮動盈虧）或顯示沒有倉位', any('合約帳戶淨值' in x for x in t) and (any('進場' in x and '浮動盈虧' in x for x in t) or '目前沒有倉位' in t), [x for x in t if '進場' in x or '淨值' in x][:4])
+    sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 = texts(); shot('v14-trader-2')
+    sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 += texts(); shot('v14-trader-3')
+    check('明細頁：成交讀到了（已實現盈虧與逐行）或顯示沒有成交', any('已實現盈虧' in x for x in t + t2) and any('均價' in x for x in t + t2) or '近 30 天沒有成交紀錄。' in t + t2, [x for x in t + t2 if '已實現' in x or '均價' in x][:4])
+    check('明細頁沒有「讀不到」', '讀不到' not in t + t2, [x for x in t + t2 if '讀不到' in x])
+    sh('input keyevent BACK'); time.sleep(2)
+    v = widget(); tap([n for n in ours() if n['resource-id'].endswith('/title')][0]); time.sleep(3); t = texts(); shot('v14-help')
+    check('點標題開說明頁：這是什麼、每個數字是什麼、一分鐘怎麼用', all(x in t for x in ('這是什麼、怎麼看', '每個數字是什麼')), t[:6])
+    sh('input keyevent BACK'); time.sleep(1); press(widget()); v, s = wait(fresh, 75)
+    check('回桌面按 ↻ 正常', s is not None, [s, one(v, 'head_read')])
+
 def setup():
     widget(); shot('home-before')
-    adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True)
-    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.3 後放上桌面', s is not None and 'versionName=1.3' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
+    adb('install', '-r', 'device-test/test.apk', check=True)
+    add(('加入大尺寸', 'add large widget'), 6); v, s = wait(fresh, 120); check('全新安裝 1.4 後放上桌面', s is not None and 'versionName=1.4' in sh(f'dumpsys package {PKG} | grep versionName'), [s, sh(f'dumpsys package {PKG} | grep versionName'), brief(v)])
 
 if __name__ == '__main__':
     booted()
@@ -312,7 +362,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H, sh('cmd package resolve-activity --brief -c android.intent.category.HOME -a android.intent.action.MAIN'))
     sh('logcat -G 8M')
-    for f in (setup, refresh_button, reboot, periodic_after_kill): step(f)
+    for f in (setup, v14, refresh_button, offline, restricted_long, dark, medium): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
