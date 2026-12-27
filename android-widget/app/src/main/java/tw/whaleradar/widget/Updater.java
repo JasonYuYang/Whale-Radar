@@ -101,7 +101,7 @@ final class Updater {
         }
         // 排名檔讀不到就用上次存的名單
         List<String> addrs = Store.addresses(
-                ranking != null ? ranking.optJSONArray("board") : Store.board(store.load()));
+                ranking != null ? Store.rows(ranking) : Store.board(store.load()));
         List<Store.Res> results = new ArrayList<>();
         if (!addrs.isEmpty()) {
             ExecutorService pool = Executors.newFixedThreadPool(6);

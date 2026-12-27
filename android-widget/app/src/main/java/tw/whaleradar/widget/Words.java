@@ -53,6 +53,14 @@ abstract class Words {
 
     abstract String noPosition();
 
+    /** 成交方向：API 給的英文（"Open Long"、"Close Short"、"Long > Short"…）換成這個語言；不認得的照原樣。 */
+    abstract String dir(String raw);
+
+    /** 帶正負號的金額：+$1.2萬、-$4436。 */
+    String signed(double v) {
+        return (v > 0 ? "+" : "") + money(v);
+    }
+
     abstract String unavailable();
 
     /** 有倉位但沒有強平價。 */
@@ -68,6 +76,19 @@ abstract class Words {
     }
 
     private static final class Zh extends Words {
+        @Override String dir(String raw) {
+            switch (raw) {
+                case "Open Long": return "開多";
+                case "Close Long": return "平多";
+                case "Open Short": return "開空";
+                case "Close Short": return "平空";
+                case "Long > Short": return "多翻空";
+                case "Short > Long": return "空翻多";
+                case "Buy": return "買進";
+                case "Sell": return "賣出";
+                default: return raw;
+            }
+        }
         @Override String updating() { return "更新中"; }
         @Override String failed() { return "更新失敗"; }
         @Override String read(String when) { return when + " 讀到"; }
@@ -101,6 +122,9 @@ abstract class Words {
     }
 
     private static final class En extends Words {
+        @Override String dir(String raw) {
+            return raw;
+        }
         private static final String[] MONTHS = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
         @Override String updating() { return "Updating…"; }

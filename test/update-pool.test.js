@@ -80,6 +80,13 @@ test('the daily ranking keeps its board and refuses to guess about missing membe
   const first = await buildRanking(list, [], clock);
   assert.deepEqual(first.board.map((e) => e.name), ['n1', 'n2', 'n3', 'n4', 'n5', 'n6']);
   assert.deepEqual([first.ranked, first.total, first.listDate], [30, 30, '2027-01-01']);
+  // everyone ranked is listed best first, with the numbers behind the score
+  assert.deepEqual(first.all.map((e) => e.rank), Array.from({ length: 30 }, (_, i) => i + 1));
+  assert.deepEqual(first.all.slice(0, 6).map((e) => e.name), first.board.map((e) => e.name));
+  const top = first.all[0];
+  assert.equal(top.score, first.board[0].score);
+  for (const v of [top.parts.sharpe, top.parts.drawdown, top.parts.risk, top.parts.consistency, top.winDays]) assert.ok(v >= 0 && v <= 100);
+  assert.ok(top.days >= 20 && Number.isFinite(top.sharpe) && top.drawdown >= 0 && top.leverage > 0);
 
   const kept = await buildRanking(list, [10, 11].map(addr), clock);
   assert.deepEqual(kept.board.map((e) => e.name), ['n1', 'n2', 'n3', 'n4', 'n5', 'n10']);

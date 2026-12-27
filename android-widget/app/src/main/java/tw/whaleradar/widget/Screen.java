@@ -25,6 +25,7 @@ final class Screen {
     /** 一行要顯示的文字與顏色。 */
     static final class Row {
         /** 名字；下面一行是名次和分數；資料是舊的時候再多一行。 */
+        String address = "";
         String name, sub, stale = "";
         /** 分數本身，給擠的時候併行用；併行之後 sub 整行用「舊」的顏色。 */
         String score;
@@ -81,7 +82,9 @@ final class Screen {
             JSONObject e = board.optJSONObject(i);
             if (e == null) continue;
             String address = Store.address(e);
-            v.rows.add(row(e, address.isEmpty(), addrs == null ? null : addrs.optJSONObject(address), zone, w));
+            Row r = row(e, address.isEmpty(), addrs == null ? null : addrs.optJSONObject(address), zone, w);
+            r.address = address;
+            v.rows.add(r);
         }
         if (v.rows.isEmpty()) {
             v.message = busy ? w.updating() : rank != null ? w.emptyBoard()
