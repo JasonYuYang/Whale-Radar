@@ -1,20 +1,17 @@
-name: signal-study
-on: { push: { branches: [claude/signal-study] } }
-permissions: { contents: read, actions: read }
+name: backtest-data
+on: { push: { branches: [claude/backtest], paths: [study/export.py, .github/workflows/signal-study.yml] } }
+permissions: { contents: write, actions: read }
 jobs:
-  analyse:
+  export:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: 'shard-*', merge-multiple: true, run-id: 52105306819, github-token: '${{ github.token }}' }
       - run: pip install -q numpy
-      - run: python3 study/robust.py
-      - run: python3 study/simulate.py
-        if: always()
-      - run: python3 study/analyse.py
-        if: always()
-      - run: STRICT=1 python3 study/robust.py | sed 's/ROB/STRICT-ROB/'
-        if: always()
-      - run: STRICT=1 python3 study/analyse.py | sed 's/RESULT/STRICT-RESULT/'
-        if: always()
+      - run: python3 study/export.py
+      - run: python3 study/robust.py | head -12
+      - run: |
+          rm -f shard-*.json
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add backtest && git commit -m 'data: backtest snapshot' && git push
