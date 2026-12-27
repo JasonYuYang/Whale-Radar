@@ -49,23 +49,17 @@ public class MainActivity extends Activity {
         restrictedButton.setOnClickListener(v -> openSettings());
         box.addView(restrictedButton, margin(10, 0));
 
+        // 還沒放小工具的人是來加入的：按鈕放最上面。已經放了的人是來看說明的：按鈕放圖解後面
+        boolean fresh = !Jobs.hasWidgets(this);
+        if (fresh) addSection(box);
+
         // 圖解：一列和小工具一樣的示例，每個數字標上編號，下面照編號解釋
         box.addView(demo(words), margin(14, 0));
         String[] legend = getResources().getStringArray(R.array.help_legend);
         heading(box, R.string.help_legend_title);
         for (int i = 0; i < legend.length; i++) numbered(box, i + 1, legend[i], R.color.accent);
 
-        // 加到主畫面：兩張有尺寸示意的卡，並排
-        AppWidgetManager m = AppWidgetManager.getInstance(this);
-        heading(box, R.string.help_add_title);
-        if (m.isRequestPinAppWidgetSupported()) {
-            LinearLayout tiles = new LinearLayout(this);
-            tiles.setOrientation(LinearLayout.HORIZONTAL);
-            tiles.addView(tile(m, R.string.main_add_large, R.string.help_tile_large, 44, true, LargeWidget.class), weight(0, 6));
-            tiles.addView(tile(m, R.string.main_add_medium, R.string.help_tile_medium, 24, false, MediumWidget.class), weight(6, 0));
-            box.addView(tiles, margin(4, 0));
-        }
-        text(box, getString(R.string.help_add_hint), 13, false, R.color.sub, 10);
+        if (!fresh) addSection(box);
 
         // 橘色警示：一張卡，一列一項，左邊是畫面上的字、右邊是意思
         heading(box, R.string.help_flags_title);
@@ -105,6 +99,20 @@ public class MainActivity extends Activity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(box);
         setContentView(scroll);
+    }
+
+    /** 加到主畫面：兩張有尺寸示意的卡，並排。 */
+    private void addSection(LinearLayout box) {
+        AppWidgetManager m = AppWidgetManager.getInstance(this);
+        heading(box, R.string.help_add_title);
+        if (m.isRequestPinAppWidgetSupported()) {
+            LinearLayout tiles = new LinearLayout(this);
+            tiles.setOrientation(LinearLayout.HORIZONTAL);
+            tiles.addView(tile(m, R.string.main_add_large, R.string.help_tile_large, 44, true, LargeWidget.class), weight(0, 6));
+            tiles.addView(tile(m, R.string.main_add_medium, R.string.help_tile_medium, 24, false, MediumWidget.class), weight(6, 0));
+            box.addView(tiles, margin(4, 0));
+        }
+        text(box, getString(R.string.help_add_hint), 13, false, R.color.sub, 10);
     }
 
     /** 一列和小工具一樣的示例，數字是示例、不是真資料，所以標「示例」。 */
@@ -224,9 +232,11 @@ public class MainActivity extends Activity {
         slot.addView(block, new FrameLayout.LayoutParams(dp(44), dp(blockDp), Gravity.CENTER));
         t.addView(slot, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView name = label(getString(title), 15, true, ink);
+        name.setGravity(Gravity.CENTER);
         name.setPadding(0, dp(8), 0, 0);
         t.addView(name);
         TextView s = label(getString(sub), 12, false, ink);
+        s.setGravity(Gravity.CENTER);
         s.setAlpha(primary ? 0.85f : 0.6f);
         t.addView(s);
         t.setContentDescription(getString(title));
