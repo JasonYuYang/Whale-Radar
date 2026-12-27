@@ -25,6 +25,11 @@ for c in coins:
     O[c] = o
 print('COINS', coins, 'accounts', len(rows), 'hours', T, 'days', T / 24)
 # position at the END of hour i, nan when before the first available fill of a capped account
+# an account that filled all 12 pages may have later fills we did not fetch: unknown after its last fetched hour
+cutoff = [max((int(k) for h in r['hours'].values() for k in h), default=0) if r.get('pages', 0) >= 12 else None for r in rows]
+q = lambda v: [round(float(x), 1) for x in np.quantile(v, [0, .25, .5, .75, 1])]
+print('DATA', json.dumps({'hit_page_limit': sum(k is not None for k in cutoff), 'days_missing_at_end': q([H1 - k for k in cutoff if k is not None] or [0]) , 'fills': q([r['n'] for r in rows]), 'pages': q([r['pages'] for r in rows]),
+  'history_starts_after_day_1': sum(r['from'] is not None and r['from'] > start + 86400000 for r in rows), 'of_which_over_9900_fills': sum(r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9900 for r in rows)}).replace('days_missing', 'hours_missing'), flush=True)
 P = {}
 for c in coins:
     m = np.full((len(rows), T), np.nan)
@@ -42,6 +47,8 @@ for c in coins:
             t = H0 + i
             if t in h: cur = h[t]
             m[j, i] = np.nan if (capped and t * 3600000 < r['from']) or (stale and t > max(h)) else cur
+    for j, k in enumerate(cutoff):
+        if k is not None: m[j, max(k - H0, 0):] = np.nan
     P[c] = m
 COST = 13.0; HZ = [4, 24, 72]
 def fwd(c, i, h):  # enter at open of hour i+1
