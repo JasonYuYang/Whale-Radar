@@ -320,6 +320,8 @@ def v14():
     check('標題上方留白至少 9dp', top is not None and top >= 9, [top, title['bounds'], root[0]['bounds'] if root else None])
     check('欄名看得到（最大倉位、離強平）', one(v, 'col_position') == '最大倉位' and one(v, 'col_liq') == '離強平', [v.get('col_position'), v.get('col_liq')])
     first = list(v['name']); subs = list(v['sub']); shot('v14-top')
+    check('1.5 頂部有榜單共識那一句', (one(v, 'consensus') or '').startswith('榜上 ') and '淨做空' in one(v, 'consensus'), v.get('consensus'))
+    check('1.5 至少一行有橘色警示', any(x for x in v.get('tag', [])), v.get('tag'))
     lst = [n for n in nodes if n['resource-id'].endswith('/list')]
     check('小工具裡是可以捲動的清單', bool(lst) and lst[0].get('scrollable') == 'true', [lst[0].get('class') if lst else None, len(first)])
     x0, y0, x1, y1 = box(lst[0]) if lst else (0, H // 4, W, H // 2)
@@ -332,7 +334,7 @@ def v14():
             if n['resource-id'].endswith('/sub') and n['text'] not in seensub: seensub.append(n['text'])
     shot('v14-scrolled')
     import urllib.request
-    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/claude/widget-1.4/ranking.json'))
+    r = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/claude/widget-1.5/ranking.json'))
     want = [e['name'] for e in r['board']] + [e['name'] for e in r['all'] if e['address'] not in [b['address'] for b in r['board']]]
     check('捲到底看得到榜上所有人，順序是 board 在前、其餘照名次', seen == want, [len(seen), len(want), seen, seensub[-3:]])
     vals = [n for n in dump() if n['resource-id'].endswith('/value')]
@@ -346,6 +348,9 @@ def v14():
     shot('v14-trader')
     check('點第一行開明細頁：有評分明細、目前持倉、近 30 天成交', all(x in t for x in ('評分明細', '目前持倉', '近 30 天成交')) and rows[0]['text'] in t, t[:8])
     check('明細頁：評分四項都有「贏過同批」', len([x for x in t if '贏過同批' in x]) == 4, [x for x in t if '贏過同批' in x])
+    check('1.5 明細頁最上面有「跟單前要知道」和帳戶總淨值', '跟單前要知道' in t and any('帳戶總淨值' in x for x in t), [x for x in t if x.startswith(('⚠', '·'))][:8])
+    for k in range(3):
+        sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.3)} 300'); time.sleep(1.5); t += texts(); shot(f'v14-trader-b{k}')
     check('明細頁：持倉讀到了（淨值、進場價、浮動盈虧）或顯示沒有倉位', any('合約帳戶淨值' in x for x in t) and (any('進場' in x and '浮動盈虧' in x for x in t) or '目前沒有倉位' in t), [x for x in t if '進場' in x or '淨值' in x][:4])
     sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 = texts(); shot('v14-trader-2')
     sh(f'input swipe {W//2} {int(H*.8)} {W//2} {int(H*.2)} 300'); time.sleep(1.5); t2 += texts(); shot('v14-trader-3')
@@ -353,6 +358,10 @@ def v14():
     check('明細頁沒有「讀不到」', '讀不到' not in t + t2, [x for x in t + t2 if '讀不到' in x])
     sh('input keyevent BACK'); time.sleep(2)
     v = widget(); tap([n for n in ours() if n['resource-id'].endswith('/title')][0]); time.sleep(3); t = texts(); shot('v14-help')
+    for k in range(8):
+        sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.3)} 300'); time.sleep(1); t += texts()
+        if '橘色的字是警示' in t: shot('v15-help-flags'); break
+    check('1.5 說明頁有「橘色的字是警示」', '橘色的字是警示' in t, [x[:20] for x in t][-6:])
     check('點標題開說明頁：這是什麼、每個數字是什麼、一分鐘怎麼用', all(x in t for x in ('這是什麼、怎麼看', '每個數字是什麼')), t[:6])
     sh('input keyevent BACK'); time.sleep(1); press(widget()); v, s = wait(fresh, 75)
     check('回桌面按 ↻ 正常', s is not None, [s, one(v, 'head_read')])
