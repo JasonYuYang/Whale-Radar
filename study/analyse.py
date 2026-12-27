@@ -1,0 +1,129 @@
+import glob, json, math, random, time, urllib.request
+import numpy as np
+random.seed(7); rng = np.random.default_rng(7)
+D = [json.load(open(f)) for f in glob.glob('shard-*.json')]
+rows = [r for d in D for r in d['rows'] if 'error' not in r]
+end = min(d['end'] for d in D); start = max(d['start'] for d in D)
+H0, H1 = start // 3600000 + 1, end // 3600000; T = H1 - H0
+def post(b):
+    for k in range(5):
+        try: return json.load(urllib.request.urlopen(urllib.request.Request('https://api.hyperliquid.xyz/info', json.dumps(b).encode(), {'Content-Type': 'application/json'}), timeout=40))
+        except Exception as e: err = e; time.sleep(10)
+    raise err
+meta, ctx = post({'type': 'metaAndAssetCtxs'})
+vol = sorted(((float(c['dayNtlVlm']), u['name']) for u, c in zip(meta['universe'], ctx)), reverse=True)
+coins = [n for _, n in vol[:12]]
+O = {}
+for c in coins:
+    k = post({'type': 'candleSnapshot', 'req': {'coin': c, 'interval': '1h', 'startTime': H0 * 3600000, 'endTime': H1 * 3600000}}); time.sleep(1.5)
+    o = np.full(T + 1, np.nan)
+    for x in k:
+        i = x['t'] // 3600000 - H0
+        if 0 <= i <= T: o[i] = float(x['o'])
+    for i in range(1, T + 1):
+        if np.isnan(o[i]): o[i] = o[i - 1]
+    O[c] = o
+print('COINS', coins, 'accounts', len(rows), 'hours', T, 'days', T / 24)
+# position at the END of hour i, nan when before the first available fill of a capped account
+P = {}
+for c in coins:
+    m = np.full((len(rows), T), np.nan)
+    for j, r in enumerate(rows):
+        h = {int(k): v for k, v in r['hours'].get(c, {}).items()}
+        capped = r['from'] is not None and r['from'] > start + 86400000 and r['n'] >= 9000
+        if not h:
+            if not capped: m[j] = r['pos'].get(c, 0.0)
+            continue
+        cur = r['first'][c][1]
+        for i in range(T):
+            t = H0 + i
+            if t in h: cur = h[t]
+            m[j, i] = np.nan if capped and t * 3600000 < r['from'] else cur
+    P[c] = m
+COST = 13.0; HZ = [4, 24, 72]
+def fwd(c, i, h):  # enter at open of hour i+1
+    o = O[c]
+    return (o[i + 1 + h] / o[i + 1] - 1) * 1e4 if i + 1 + h <= T else np.nan
+base = {(c, h): np.nanmean([fwd(c, i, h) for i in range(T)]) for c in coins for h in HZ}
+def report(name, ev):
+    out = {'signal': name, 'n': len(ev), 'days': len({(H0 + i) // 24 for _, i, _ in ev})}
+    for h in HZ:
+        x = [(((H0 + i) // 24), d * (fwd(c, i, h) - base[c, h]), d * fwd(c, i, h)) for c, i, d in ev]
+        x = [y for y in x if not math.isnan(y[1])]
+        if len(x) < 10: out[f'{h}h'] = None; continue
+        g = {}
+        for day, a, _ in x: g.setdefault(day, []).append(a)
+        S = np.array([sum(v) for v in g.values()]); N = np.array([len(v) for v in g.values()])
+        idx = rng.integers(0, len(S), (2000, len(S))); bs = S[idx].sum(1) / N[idx].sum(1)
+        a = np.array([y[1] for y in x])
+        out[f'{h}h'] = {'excess_bp': round(a.mean(), 1), 'ci': [round(v, 1) for v in np.percentile(bs, [2.5, 97.5])], 'net_bp': round(a.mean() - COST, 1), 'hit': round((a > 0).mean() * 100), 'raw_bp': round(np.mean([y[2] for y in x]), 1), 'n': len(x)}
+    print('RESULT', json.dumps(out), flush=True); return out
+opens, adds, cuts, flow = [], [], [], {c: [] for c in coins}
+for c in coins:
+    m, o = P[c], O[c]
+    for i in range(1, T):
+        a, b = m[:, i - 1], m[:, i]
+        ch = np.where(~np.isnan(a) & ~np.isnan(b) & (a != b))[0]
+        for j in ch:
+            x, y, px = a[j], b[j], o[i]
+            if y != 0 and (x == 0 or x * y < 0):
+                if abs(y) * px >= 1e6: opens.append((c, i, int(np.sign(y))))
+            elif x != 0 and abs(y) > abs(x):
+                if abs(y - x) * px >= 1e6 and abs(y) >= 1.2 * abs(x): adds.append((c, i, int(np.sign(y))))
+            elif abs(x - y) * px >= 1e6 and abs(y) <= .5 * abs(x): cuts.append((c, i, int(np.sign(y - x))))
+            if abs(y - x) * px >= 2.5e5 and (abs(y) > abs(x) or x * y < 0): flow[c].append((i, int(j), int(np.sign(y - x))))
+report('1 單一巨鯨開倉/反手 >=1M', opens); report('2 單一巨鯨加倉', adds); report('3 單一巨鯨減倉', cuts)
+herd = []
+for c in coins:
+    last = -99
+    for i in range(24, T):
+        w = {}
+        for (k, j, d) in flow[c]:
+            if i - 24 < k <= i: w[j] = d
+        if len(w) >= 5 and i - last >= 24:
+            s = sum(w.values()) / len(w)
+            if abs(s) >= .6 : herd.append((c, i, int(np.sign(s)))); last = i   # 80% same side
+report('4 集體同向 >=5 戶、80%', herd)
+crowd = []
+for c in coins:
+    net = np.nansum(np.sign(P[c]), 0) / np.maximum(1, np.nansum(P[c] != 0, 0)); last = -99
+    for i in range(24 * 14, T):
+        past = net[:i]
+        if i - last < 24: continue
+        if net[i] >= np.quantile(past, .9) and net[i] > np.median(past): crowd.append((c, i, 1)); last = i
+        elif net[i] <= np.quantile(past, .1) and net[i] < np.median(past): crowd.append((c, i, -1)); last = i
+report('5 擁擠：跟群眾方向', crowd)
+panic, panicw = [], []
+for c in coins:
+    o, m = O[c], P[c]; last = -99
+    for i in range(24, T):
+        if i - last < 24: continue
+        if o[i + 1] / o[i] - 1 <= -.03 or o[i + 1] / o[i - 23] - 1 <= -.08:
+            panic.append((c, i, 1)); last = i
+            if np.nansum(m[:, i] - m[:, i - 1]) > 0: panicw.append((c, i, 1))
+report('6 恐慌抄底', panic); report('7 恐慌且巨鯨淨買', panicw)
+print('BASE24', {c: round(base[c, 24], 1) for c in coins}, 'RET60', {c: round((O[c][-1] / O[c][0] - 1) * 100, 1) for c in coins})
+# persistence, first half against second half of the last 30 days
+def daily(r):
+    p = [(a[0], float(a[1]), float(b[1])) for a, b in zip(r['pnl'], r['eq'])]; out = []; hi = p[-1][0]
+    at = lambda t: min(p, key=lambda x: abs(x[0] - t))
+    while hi - 864e5 >= p[0][0] - 468e5:
+        a, b = at(hi - 864e5), at(hi)
+        out.insert(0, (b[1] - a[1], a[2]) if a != b and abs(a[0] - hi + 864e5) <= 468e5 and abs(b[0] - hi) <= 468e5 and a[2] >= 1e4 else None); hi -= 864e5
+    return out
+A = []
+for r in rows:
+    d = daily(r)
+    if len(d) < 28: continue
+    x, y = [v for v in d[-30:-15] if v], [v for v in d[-15:] if v]
+    if len(x) < 12 or len(y) < 12: continue
+    sh = lambda z: np.mean([v[0] for v in z]) / (np.std([v[0] for v in z], ddof=1) + 1e-9)
+    A.append((sh(x), sh(y), sum(v[0] for v in y) / np.median([v[1] for v in y]) * 100, sum(v[0] for v in y) > 0))
+A = np.array(A, float); rk = lambda v: np.argsort(np.argsort(v))
+rho = np.corrcoef(rk(A[:, 0]), rk(A[:, 1]))[0, 1]; bs = []
+for _ in range(2000):
+    k = rng.integers(0, len(A), len(A)); bs.append(np.corrcoef(rk(A[k, 0]), rk(A[k, 1]))[0, 1])
+top = A[A[:, 0] >= np.quantile(A[:, 0], .8)]; bot = A[A[:, 0] <= np.quantile(A[:, 0], .2)]
+print('PERSIST', json.dumps({'n': len(A), 'rho': round(rho, 3), 'ci': [round(v, 3) for v in np.percentile(bs, [2.5, 97.5])],
+  'top20_next_ret_median_pct': round(float(np.median(top[:, 2])), 2), 'all_median_pct': round(float(np.median(A[:, 2])), 2), 'bottom20_median_pct': round(float(np.median(bot[:, 2])), 2),
+  'top20_profitable_pct': round(top[:, 3].mean() * 100), 'all_profitable_pct': round(A[:, 3].mean() * 100), 'bottom20_profitable_pct': round(bot[:, 3].mean() * 100)}))
