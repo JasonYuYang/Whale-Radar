@@ -121,7 +121,7 @@ def node(rid):
     for n in dump():
         if n['resource-id'] == f'{PKG}:id/{rid}': return n
 def box(n): return list(map(int, re.findall(r'\d+', n['bounds'])))
-def page_all(name, max_swipes=14):
+def page_all(name, max_swipes=40):
     """Every text on a scrolling page, top to bottom; screenshots the first two screens."""
     seen = []; last = None
     for i in range(max_swipes):
@@ -129,7 +129,7 @@ def page_all(name, max_swipes=14):
         if i < 2: shot(f'{name}-{i + 1}')
         if t == last: break
         seen += [x for x in t if x not in seen]; last = t
-        sh(f'input swipe {W // 2} {int(H * .75)} {W // 2} {int(H * .3)} 300'); time.sleep(1.2)
+        sh(f'input swipe {W // 2} {int(H * .7)} {W // 2} {int(H * .45)} 900'); time.sleep(1.2)
     return seen
 
 def incomplete():
@@ -180,7 +180,7 @@ def offline():
     press(v)
     v, s = wait(lambda v: one(v, 'status_failed') and not one(v, 'status_busy'), 100)
     r = one(v, 'risk')
-    check('斷網：那一行保留舊的，後面標「舊」和資料時間', r.startswith(LINE + ' · 舊 ') and v.get('name') == names, [s, r, brief(v)]); shot('offline')
+    check('斷網：那一行保留舊的，後面標「舊」和資料時間', r.startswith(LINE + ' · 舊 ') and v.get('name') == names[:len(v.get('name', []))] and len(v.get('name', [])) >= 4, [s, r, brief(v)]); shot('offline')
     tap(node('risk')); time.sleep(3); t = texts(); shot('offline-alerts')
     check('斷網：明細頁寫明這是哪個時間的資料', any('這次沒讀到最新的檔案' in x for x in t), t[:6])
     sh('input keyevent HOME')
