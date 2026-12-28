@@ -193,6 +193,25 @@ def dark():
     tap(node('risk')); time.sleep(3); shot('alerts-dark'); sh('input keyevent HOME')
     sh('cmd uimode night no'); time.sleep(2)
 
+def switching():
+    """The moment the list switches: before.apk reads the same list while it is not ready yet, ok.apk once it is."""
+    adb('install', '-r', '/tmp/before.apk', check=True); time.sleep(5)
+    press(widget())
+    old, s = wait(lambda v: fresh(v) and all('分' in x for x in v.get('sub', [''])), 150)
+    check('切換前：同一份名單還沒 ready，小工具是原本的排名和分數', s is not None, [s, old.get('name'), old.get('sub')])
+    adb('install', '-r', '/tmp/ok.apk', check=True); time.sleep(5)
+    press(widget())
+    frames = []; t = time.time()
+    while time.time() - t < 150:
+        v = widget()
+        if v: frames.append([v.get('name'), v.get('value'), v.get('sub')])
+        if v.get('name') == SIX and fresh(v): break
+        time.sleep(0.5)
+    # every frame is either still the old ranking, or the six from the list with a number on every row
+    bad = [f for f in frames if f[0] != old.get('name') and not (f[0] == SIX and f[1] and all(f[1]))]
+    check('切換的那一刻：新的 6 人和他們的數字一起出現，沒有只有名字的畫面', bool(frames) and frames[-1][0] == SIX and not bad,
+          {'frames': len(frames), 'bad': bad[:3], 'last': frames[-1] if frames else None}); shot('switched-again')
+
 def dots():
     """Help page: are the numbered dots really cut, or only at the scrolling edge?"""
     sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
@@ -239,7 +258,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H)
     sh('logcat -G 8M')
-    for f in (incomplete, switched, reasoning, trader, offline, dark, dots, release, english): step(f)
+    for f in (incomplete, switched, reasoning, trader, offline, dark, switching, dots, release, english): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
