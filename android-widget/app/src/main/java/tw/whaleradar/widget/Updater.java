@@ -9,7 +9,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-/** 一次更新 = 下載排名 + 對每個地址抓倉位和曲線。不依賴 Android。 */
+/** 一次更新 = 下載每小時的兩個檔和排名 + 對每個地址抓倉位和曲線。不依賴 Android。 */
 final class Updater {
     private static final long RECENT_MS = 5 * 60 * 1000L;
 
@@ -94,14 +94,31 @@ final class Updater {
     }
 
     private void fetchAndCommit(Store.Run run, long seq) throws InterruptedException {
-        JSONObject ranking = null;
+        // 每小時的兩個檔各讀各的：哪一個讀不到就保留舊的並標成舊的，不影響其他部分
+        JSONObject list = null, alerts = null;
         try {
-            ranking = Api.timed(clock, () -> Api.ranking(http)).value;
+            list = Api.timed(clock, () -> Live.list(http)).value;
         } catch (Exception ignored) {
         }
+        store.saveLive(run, "list", list);
+        try {
+            alerts = Api.timed(clock, () -> Live.alerts(http)).value;
+        } catch (Exception ignored) {
+        }
+        store.saveLive(run, "alerts", alerts);
+        redraw.run(); // 那一行風險不等交易所：交易所最慢的時候正是最需要它的時候
+        // 名單切換之後不再讀排名檔，畫面上的人來自 list.json
+        boolean listed = Live.ready(store.loadLive("list"));
+        JSONObject ranking = null;
+        if (!listed) {
+            try {
+                ranking = Api.timed(clock, () -> Api.ranking(http)).value;
+            } catch (Exception ignored) {
+            }
+        }
         // 排名檔讀不到就用上次存的名單
-        List<String> addrs = Store.addresses(
-                ranking != null ? Store.rows(ranking) : Store.board(store.load()));
+        List<String> addrs = Store.addresses(listed ? Store.board(store.view())
+                : ranking != null ? Store.rows(ranking) : Store.board(store.load()));
         List<Store.Res> results = new ArrayList<>();
         if (!addrs.isEmpty()) {
             ExecutorService pool = Executors.newFixedThreadPool(6);
@@ -148,6 +165,6 @@ final class Updater {
             // 「讀到」的時間是最後一筆倉位的時間，不是整次更新收尾的時間
             if (copy.pos != null) readAt = Math.max(readAt, copy.posAt);
         }
-        store.commit(run, seq, ranking, done, readAt);
+        store.commit(run, seq, ranking, done, readAt, listed ? addrs : null);
     }
 }

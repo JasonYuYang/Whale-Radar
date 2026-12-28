@@ -23,7 +23,8 @@ for (const k of E.KINDS) assert.deepEqual(E.record(M, k, 24, 0, C), E.record(M2,
 // every card at every sixth hour: no empty reasoning, titles agree with facts, expiry within the signal's life
 let cards = 0; for (let i = 360; i <= M.T; i += 6) for (const c of S.advise(M, i).cards) { cards++; const at = `${c.coin} ${i}`; for (const s of c.steps) assert(s.list?.length || s.a.length > 6, at + s.q);
   const m = c.act.match(/手上有(.)單的人，檢查是否和多數人/), f = c.facts.map(x => x.text).join().match(/持倉帳戶 (\d+) 多、(\d+) 空/); if (m) assert(m[1] === '多' ? +f[1] > +f[2] : +f[2] > +f[1], at + ' majority');
-  if (c.level === 'risk') { assert(c.why.includes('跌'), at); assert.equal(c.act, '預期波動變大，方向不明；檢查保證金', at); } assert(!/暫停加碼|最強|高手|建議跟單/.test(JSON.stringify(c)), at + ' wording'); assert(!/undefined|NaN|null/.test(JSON.stringify({ ...c, was: 0, after: 0 })), at + JSON.stringify(c)); assert(!/這些大戶/.test(c.drop) || c.facts.some(x => x.who || /開倉或加倉/.test(x.text)), at + ' drop'); }
+  if (c.level === 'risk') { assert(c.why.includes('跌'), at); assert.equal(c.act, '預期波動變大，方向不明；檢查保證金', at); } assert(!/暫停加碼|最強|高手|建議跟單/.test(JSON.stringify(c)), at + ' wording');
+  assert(['risk', 'trade-long', 'trade-short', 'conflict', 'cut', 'cut-long', 'cut-short', 'unchanged', 'research', 'crowd-shift', 'crowd-long', 'crowd-short', 'recovered'].includes(c.code), at + ' code ' + c.code); assert.equal(c.code === 'risk', c.level === 'risk', at); assert(!/undefined|NaN|null/.test(JSON.stringify({ ...c, was: 0, after: 0 })), at + JSON.stringify(c)); assert(!/這些大戶/.test(c.drop) || c.facts.some(x => x.who || /開倉或加倉/.test(x.text)), at + ' drop'); }
 console.log('cards checked', cards);
 const strip = a => ({ ...a, cards: a.cards.map(({ after, ...c }) => c) }); assert.deepEqual(strip(S.advise(M, C)), strip(S.advise(M2, C)));
 console.log('no look-ahead: ok');

@@ -66,17 +66,17 @@ function build(M, asof, quick) {
     const [gu, gd] = count([...latest.values()].map(s => s.dir)), gate = Math.sign(gu - gd);     // the check behind a "trade" card stays as it was: each account's latest signal
     const ok = kinds.filter(t => t !== 'crowd' && passes(rec[t])), okDir = [...new Set(ok.flatMap(t => by(t).map(s => s.dir)))], clash = ok.length && (okDir.length > 1 || (gate !== 0 && gate !== okDir[0]) || (h && h.dir !== okDir[0]));
     const back = first && (D.move >= 0 || (D.high > -.03 && asof - 1 - lastHit.i >= 6)), v = E.vol(M, k, asof), cap = Math.min(.05, .02 / v);
-    let level, act, why, drop;
+    let level, act, why, drop, code;     // code: a short stable name for the kind of card, so a screen can say it in another language
     const undo = '這些大戶回補原來的倉位';
-    if (first && !back) { level = 'risk'; act = '預期波動變大，方向不明；檢查保證金'; drop = '價格回到 24 小時前的水準'; why = `${coin} 已從 24 小時高點跌 ${(-D.high * 100).toFixed(1)}%，波動放大時，強制平倉的風險先升高；過去的抄底紀錄還不能證明會賺`; }
-    else if (ok.length && !clash) { level = 'trade'; act = `可以進入人工複核：做${side(okDir[0])}`; drop = undo; why = `「${NAME[ok[0]]}」通過樣本數、天數與成本門檻，方向也沒有互相矛盾；仍需新資料驗證`; }
-    else if (ok.length) { level = 'review'; act = '訊號互相矛盾，不開倉'; drop = undo; why = `「${NAME[ok[0]]}」雖然通過門檻，但其他大戶或訊號方向相反`; }
-    else if (closing) { const ln = cuts.filter(s => s.a > 0).length, sh = cuts.length - ln, x = ln === sh ? '' : ln > sh ? '多' : '空'; level = 'review'; drop = undo; act = x ? `手上有${x}單的人，重新檢查持有理由；不要因此反向開倉` : '重新檢查持有理由；不要因此開倉'; why = `多數大戶在減倉（${ln} 個帳戶減多單、${sh} 個減空單），可能是看法改變，也可能只是停利或調整資金`; }
-    else if (round && !moved.length && !h && !c && !first) { level = 'watch'; act = '不需要動作'; drop = '出現新的大額淨變動'; why = '大戶進出後，倉位和 24 小時前差不多'; }
-    else if (moved.length || h) { level = 'watch'; act = '列入研究清單，不開倉'; drop = undo; why = split ? '集體訊號與大戶票數方向相反，沒有清楚訊號' : lean ? `大戶動作整體偏${side(lean)}，但同類訊號過去沒有通過門檻` : '大戶動作方向互相矛盾，沒有清楚訊號'; }
-    else if (c && !first) { level = major === c.dir ? 'review' : 'watch'; drop = '多空人數回到平常範圍'; act = major === c.dir ? `手上有${odd}單的人，檢查是否和多數人押同一邊` : '留意持倉人數正在改變，不需要動作'; why = major === c.dir ? `追蹤帳戶${crowdText}；反轉時，同方向的人可能同時出場` : `追蹤帳戶${crowdText}，還稱不上擁擠`; }
-    else { level = 'watch'; act = '急跌後已回升；仍要確認保證金足夠'; drop = '再次急跌時會重新警示'; why = `${coin} 過去 24 小時曾急跌，現在${D.move >= 0 ? `比 24 小時前高 ${(D.move * 100).toFixed(1)}%` : `離高點只差 ${(-D.high * 100).toFixed(1)}%`}`; }
-    const lastI = Math.max(...S.map(s => s.i), lastHit ? lastHit.i : 0), card = { coin, k, level, act, why };
+    if (first && !back) { level = 'risk'; code = 'risk'; act = '預期波動變大，方向不明；檢查保證金'; drop = '價格回到 24 小時前的水準'; why = `${coin} 已從 24 小時高點跌 ${(-D.high * 100).toFixed(1)}%，波動放大時，強制平倉的風險先升高；過去的抄底紀錄還不能證明會賺`; }
+    else if (ok.length && !clash) { level = 'trade'; code = okDir[0] > 0 ? 'trade-long' : 'trade-short'; act = `可以進入人工複核：做${side(okDir[0])}`; drop = undo; why = `「${NAME[ok[0]]}」通過樣本數、天數與成本門檻，方向也沒有互相矛盾；仍需新資料驗證`; }
+    else if (ok.length) { level = 'review'; code = 'conflict'; act = '訊號互相矛盾，不開倉'; drop = undo; why = `「${NAME[ok[0]]}」雖然通過門檻，但其他大戶或訊號方向相反`; }
+    else if (closing) { const ln = cuts.filter(s => s.a > 0).length, sh = cuts.length - ln, x = ln === sh ? '' : ln > sh ? '多' : '空'; level = 'review'; code = !x ? 'cut' : ln > sh ? 'cut-long' : 'cut-short'; drop = undo; act = x ? `手上有${x}單的人，重新檢查持有理由；不要因此反向開倉` : '重新檢查持有理由；不要因此開倉'; why = `多數大戶在減倉（${ln} 個帳戶減多單、${sh} 個減空單），可能是看法改變，也可能只是停利或調整資金`; }
+    else if (round && !moved.length && !h && !c && !first) { level = 'watch'; code = 'unchanged'; act = '不需要動作'; drop = '出現新的大額淨變動'; why = '大戶進出後，倉位和 24 小時前差不多'; }
+    else if (moved.length || h) { level = 'watch'; code = 'research'; act = '列入研究清單，不開倉'; drop = undo; why = split ? '集體訊號與大戶票數方向相反，沒有清楚訊號' : lean ? `大戶動作整體偏${side(lean)}，但同類訊號過去沒有通過門檻` : '大戶動作方向互相矛盾，沒有清楚訊號'; }
+    else if (c && !first) { level = major === c.dir ? 'review' : 'watch'; code = major !== c.dir ? 'crowd-shift' : c.dir > 0 ? 'crowd-long' : 'crowd-short'; drop = '多空人數回到平常範圍'; act = major === c.dir ? `手上有${odd}單的人，檢查是否和多數人押同一邊` : '留意持倉人數正在改變，不需要動作'; why = major === c.dir ? `追蹤帳戶${crowdText}；反轉時，同方向的人可能同時出場` : `追蹤帳戶${crowdText}，還稱不上擁擠`; }
+    else { level = 'watch'; code = 'recovered'; act = '急跌後已回升；仍要確認保證金足夠'; drop = '再次急跌時會重新警示'; why = `${coin} 過去 24 小時曾急跌，現在${D.move >= 0 ? `比 24 小時前高 ${(D.move * 100).toFixed(1)}%` : `離高點只差 ${(-D.high * 100).toFixed(1)}%`}`; }
+    const lastI = Math.max(...S.map(s => s.i), lastHit ? lastHit.i : 0), card = { coin, k, level, code, act, why };
     if (!quick) {
       const agree = [moved.length ? `${moved.length} 個大戶照 24 小時淨變動各算一票：${up} 個偏多、${dn} 個偏空` : '', h ? `集體方向偏${side(h.dir)}` : '', c ? crowdText : ''].filter(Boolean), note = split ? '集體訊號和大戶票數相反，互相抵消。' : lean && c ? (lean === c.dir ? '新動作和持倉變化同方向。' : '新動作和持倉變化方向相反，證據互相抵消。') : up && dn ? '方向分歧，要打折看待。' : moved.length === 1 ? '只有一個帳戶，可能是個別原因。' : '';
       const steps = [

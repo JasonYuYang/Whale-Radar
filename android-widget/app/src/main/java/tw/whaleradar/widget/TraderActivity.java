@@ -49,11 +49,20 @@ public class TraderActivity extends Activity {
         scroll.addView(box);
         setContentView(scroll);
 
-        JSONObject saved = App.store(this).load();
+        JSONObject saved = App.store(this).view();
         JSONObject d = Store.detail(saved, address);
+        // 名單切換之後沒有評分：換成「他怎麼交易」
+        boolean listed = Live.listMode(saved);
+        JSONObject live = saved.optJSONObject("addr") == null ? null : saved.optJSONObject("addr").optJSONObject(address);
+        String side = d == null ? "" : words.sideLabel(Screen.sideOnRow(d.optJSONObject("side"), live == null ? null : live.optJSONObject("pos")));
         String name = getIntent().getStringExtra(EXTRA_NAME);
         text(box, name == null || name.isEmpty() ? address.substring(0, Math.min(6, address.length())) : name, 24, true, R.color.ink, 0);
-        if (d != null) text(box, words.sub(String.valueOf(d.opt("rank")), String.valueOf(d.opt("score"))), 15, false, R.color.sub, 2);
+        if (d != null && listed) {
+            JSONObject rank = saved.optJSONObject("rank");
+            text(box, words.place(String.valueOf(d.opt("rank")), side) + " · " + words.scorable(String.valueOf(rank.opt("ranked")), String.valueOf(rank.opt("total"))), 15, false, R.color.sub, 2);
+        } else if (d != null) {
+            text(box, words.sub(String.valueOf(d.opt("rank")), String.valueOf(d.opt("score"))), 15, false, R.color.sub, 2);
+        }
         TextView full = text(box, address, 12, false, R.color.sub, 4);
         full.setTextIsSelectable(true);
 
@@ -79,10 +88,16 @@ public class TraderActivity extends Activity {
             if (!unread.isEmpty()) text(box, "⚠ " + unread, 14, true, R.color.warn, 6);
             for (Notes.Note n : warn) text(box, "⚠ " + n.tag + "　" + n.line, 14, true, R.color.warn, 6);
             if (warn.isEmpty() && unread.isEmpty()) text(box, getString(R.string.trader_know_clear), 14, false, R.color.sub, 0);
-            for (String f : Notes.facts(info, ZoneId.systemDefault(), words)) text(box, "· " + f, 13, false, R.color.ink, 6);
-            text(box, getString(R.string.trader_know_when), 12, false, R.color.sub, 6);
+            for (String f : Notes.facts(info, ZoneId.systemDefault(), words, !listed)) text(box, "· " + f, 13, false, R.color.ink, 6);
+            text(box, getString(listed ? R.string.trader_know_when_list : R.string.trader_know_when), 12, false, R.color.sub, 6);
         }
 
+        if (listed) {
+            heading(box, R.string.trader_habits);
+            for (String h : Notes.habits(d, side, ZoneId.systemDefault(), words)) text(box, "· " + h, 14, false, R.color.ink, 4);
+            if (d == null) text(box, getString(R.string.trader_habits_none), 14, false, R.color.sub, 0);
+            text(box, getString(R.string.trader_habits_note), 12, false, R.color.sub, 6);
+        } else {
         heading(box, R.string.trader_score);
         if (d == null || d.optJSONObject("parts") == null) {
             text(box, getString(R.string.trader_score_none), 14, false, R.color.sub, 0);
@@ -93,6 +108,7 @@ public class TraderActivity extends Activity {
             score(box, getString(R.string.trader_risk, num(d.optDouble("leverage"), 1)), p.optInt("risk"));
             score(box, getString(R.string.trader_win, num(d.optDouble("winDays"), 0)), p.optInt("consistency"));
             text(box, getString(R.string.trader_days, d.optInt("days")), 12, false, R.color.sub, 6);
+        }
         }
 
         heading(box, R.string.trader_positions);

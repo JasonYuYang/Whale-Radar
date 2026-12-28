@@ -73,18 +73,27 @@ final class Fakes {
     static final class Net implements Api.Http {
         volatile boolean offline;
         volatile String ranking = ranking(A, B);
+        /** 每小時的兩個檔；null 表示讀不到（404）。 */
+        volatile String list, alerts;
+        final java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         volatile Hook hook = (type, user) -> {};
         final Map<String, String> positions = new HashMap<>();
 
         @Override
         public String send(String url, String body) throws IOException {
-            String type = "ranking", user = null;
+            String type = url.endsWith("list.json") ? "list" : url.endsWith("alerts.json") ? "alerts" : "ranking", user = null;
             if (body != null) {
                 type = field(body, "type");
                 user = field(body, "user");
             }
+            asked.add(type);
             hook.before(type, user);
             if (offline) throw new IOException("offline");
+            if (type.equals("list") || type.equals("alerts")) {
+                String file = type.equals("list") ? list : alerts;
+                if (file == null) throw new IOException("HTTP 404");
+                return file;
+            }
             if (type.equals("ranking")) return ranking;
             if (type.equals("portfolio")) return portfolio(-5, 3, 12);
             String p = positions.get(user);
@@ -129,6 +138,48 @@ final class Fakes {
         return "[[\"day\",{\"pnlHistory\":[]}],[\"week\",{\"pnlHistory\":[" + hist + "]}]]";
     }
 
+    /** 42 個字元的地址：0x 後面全是同一個字。 */
+    static String addr(char c) {
+        return "0x" + String.valueOf(c).repeat(40);
+    }
+
+    /** list.json：前 held 個在名單內，名次照順序（最後一個名單內的人是第 held+1 名，和真實情況一樣可以不連號）。 */
+    static String list(boolean ready, long dataTime, int held, String... addresses) {
+        StringBuilder rows = new StringBuilder();
+        String[] labels = {"偏多", "偏空", "已對沖", "方向不明"}, dirs = {"long", "short", "flat", "unknown"};
+        for (int i = 0; i < addresses.length; i++) {
+            int place = i == held - 1 ? held + 1 : i >= held ? (i == held ? held : i + 1) : i + 1;
+            rows.append(i == 0 ? "" : ",").append("{\"a\":\"").append(addresses[i]).append("\",\"name\":\"L").append(i + 1)
+                    .append("\",\"place\":").append(place).append(",\"held\":").append(i < held)
+                    .append(",\"lev\":").append(i == 1 ? "3" : "1.2").append(",\"turn\":").append(i == 0 ? "0.4" : "null")
+                    .append(",\"turnDays\":").append(i == 0 ? "14" : "null")
+                    .append(",\"side\":{\"dir\":\"").append(dirs[i % 4]).append("\",\"label\":\"").append(labels[i % 4]).append("\"}")
+                    .append(",\"info\":").append(i == 3 ? "null" : "{\"net\":1000000,\"gross\":4000000,\"liquidations\":" + (i == 2 ? 2 : 0)
+                            + ",\"holdHours\":5,\"trips\":30,\"top\":{\"coin\":\"BTC\",\"long\":true,\"value\":3000000,\"hedgedPct\":0},\"unread\":[]}")
+                    .append(",\"infoAt\":").append(i == 3 ? "null" : "\"" + Instant.ofEpochMilli(dataTime + 600_000) + "\"").append("}");
+        }
+        return "{\"v\":2,\"rule\":\"rule-1\",\"asof\":" + dataTime / 3_600_000 + ",\"at\":\"" + Instant.ofEpochMilli(dataTime - 12 * 3_600_000L)
+                + "\",\"dataTime\":\"" + Instant.ofEpochMilli(dataTime) + "\",\"pool\":59,\"total\":288,\"status\":\"ok\",\"ready\":" + ready
+                + ",\"rows\":[" + rows + "]}";
+    }
+
+    /** alerts.json：有效時間是資料時間加 3 小時。coins 有東西就是急跌那一行。 */
+    static String alerts(String status, long dataTime, String... coins) {
+        String line = !status.equals("ok") ? "{\"code\":\"incomplete\",\"text\":\"資料不完整，無法判斷風險\"}"
+                : coins.length == 0 ? "{\"code\":\"none\",\"text\":\"今天沒有新的風險警示\"}"
+                : "{\"code\":\"risk\",\"coins\":[\"" + String.join("\",\"", coins) + "\"],\"text\":\"急跌：" + String.join("、", java.util.Arrays.copyOf(coins, Math.min(2, coins.length)))
+                + (coins.length > 2 ? " 等 " + coins.length + " 檔" : "") + "，預期波動變大，方向不明\"}";
+        String when = Instant.ofEpochMilli(dataTime).toString();
+        String card = "{\"coin\":\"ETH\",\"level\":\"risk\",\"code\":\"risk\",\"act\":\"預期波動變大，方向不明；檢查保證金\",\"why\":\"ETH 已從高點跌 9%\","
+                + "\"facts\":[{\"t\":\"12/26 01:00\",\"text\":\"急跌條件成立\"}],\"steps\":[{\"q\":\"這代表什麼？\",\"a\":\"這是已經發生的變化，不是預測。\"}],"
+                + "\"against\":[\"急跌後也常反彈\"],\"drop\":\"價格回到 24 小時前的水準\",\"until\":\"12/27 02:00\",\"dataTime\":\"" + when + "\"}";
+        // 少了反對證據的卡不能顯示
+        String broken = "{\"coin\":\"SOL\",\"level\":\"watch\",\"code\":\"research\",\"act\":\"列入研究清單\",\"why\":\"x\",\"facts\":[{\"t\":\"t\",\"text\":\"x\"}],"
+                + "\"steps\":[{\"q\":\"q\",\"a\":\"a\"}],\"against\":[],\"drop\":\"d\",\"until\":\"u\",\"dataTime\":\"" + when + "\"}";
+        return "{\"v\":1,\"asof\":" + dataTime / 3_600_000 + ",\"dataTime\":\"" + when + "\",\"goodUntil\":\"" + Instant.ofEpochMilli(dataTime + 3 * 3_600_000L)
+                + "\",\"status\":\"" + status + "\",\"line\":" + line + ",\"cards\":" + (status.equals("ok") ? "[" + card + "," + broken + "]" : "[]") + "}";
+    }
+
     /** 一組接好的假環境。 */
     static final class World {
         final MemKv kv = new MemKv();
@@ -152,7 +203,7 @@ final class Fakes {
         /** 現在畫面上會是什麼。 */
         Screen screen() {
             store.expire();
-            return Screen.of(store.load(), clock.now(), 6, store.busy(), TAIPEI, words);
+            return Screen.of(store.view(), clock.now(), 6, store.busy(), TAIPEI, words);
         }
     }
 }

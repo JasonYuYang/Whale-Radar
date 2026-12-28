@@ -60,7 +60,7 @@
             android:tint="@color/accent" />
     </LinearLayout>
 
-    <TextView android:id="@+id/consensus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_marginBottom="4dp" android:paddingEnd="16dp" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="@color/warn" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+    <TextView android:id="@+id/risk" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:layout_marginBottom="4dp" android:paddingEnd="16dp" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="2" android:textColor="@color/warn" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"

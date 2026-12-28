@@ -20,6 +20,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 /** 只是說明頁：這個 App 的功能都在主畫面小工具上。 */
 public class MainActivity extends Activity {
     private TextView restrictedText;
@@ -48,6 +50,21 @@ public class MainActivity extends Activity {
         restrictedButton.setBackground(round(R.color.btn, 12, 0));
         restrictedButton.setOnClickListener(v -> openSettings());
         box.addView(restrictedButton, margin(10, 0));
+
+        // 那一行風險：小工具上點它會開完整推理；Android 8–11 的小工具放不下那一行，從這裡進去
+        JSONObject view = App.store(this).view();
+        Screen now = Screen.of(view, App.CLOCK.now(), 0, false, java.time.ZoneId.systemDefault(), words);
+        TextView risk = label(now.risk.isEmpty() ? getString(R.string.alerts_never) : now.risk, 15, true, now.riskWarn ? R.color.warn : R.color.ink);
+        risk.setPadding(dp(14), dp(12), dp(14), dp(4));
+        TextView more = label(getString(R.string.alerts_open), 13, true, R.color.accent);
+        more.setPadding(dp(14), 0, dp(14), dp(12));
+        LinearLayout riskCard = new LinearLayout(this);
+        riskCard.setOrientation(LinearLayout.VERTICAL);
+        riskCard.setBackground(round(R.color.btn, 14, 0));
+        riskCard.addView(risk);
+        riskCard.addView(more);
+        riskCard.setOnClickListener(v -> startActivity(new Intent(this, AlertsActivity.class)));
+        box.addView(riskCard, margin(16, 0));
 
         // 還沒放小工具的人是來加入的：按鈕放最上面。已經放了的人是來看說明的：按鈕放圖解後面
         boolean fresh = !Jobs.hasWidgets(this);
@@ -132,7 +149,7 @@ public class MainActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(marked(label("0xdcd6", 15, true, R.color.ink), 1));
-        left.addView(marked(label(w.sub("2", "84"), 11.5f, false, R.color.sub), 2));
+        left.addView(marked(label(w.place("2", w.sideLabel("偏空")), 11.5f, false, R.color.sub), 2));
         left.addView(marked(label(getString(R.string.help_demo_tag), 10.5f, true, R.color.warn), 6));
         row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
