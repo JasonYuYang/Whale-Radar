@@ -26,6 +26,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private TextView restrictedText;
     private TextView restrictedButton;
+    private TextView risk;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -52,9 +53,7 @@ public class MainActivity extends Activity {
         box.addView(restrictedButton, margin(10, 0));
 
         // 那一行風險：小工具上點它會開完整推理；Android 8–11 的小工具放不下那一行，從這裡進去
-        JSONObject view = App.store(this).view();
-        Screen now = Screen.of(view, App.CLOCK.now(), 0, false, java.time.ZoneId.systemDefault(), words);
-        TextView risk = label(now.risk.isEmpty() ? getString(R.string.alerts_never) : now.risk, 15, true, now.riskWarn ? R.color.warn : R.color.ink);
+        risk = label("", 15, true, R.color.ink);
         risk.setPadding(dp(14), dp(12), dp(14), dp(4));
         TextView more = label(getString(R.string.alerts_open), 13, true, R.color.accent);
         more.setPadding(dp(14), 0, dp(14), dp(12));
@@ -345,6 +344,11 @@ public class MainActivity extends Activity {
         boolean restricted = Jobs.restricted(this);
         // 順便重畫：逾時的「更新中」在這裡拿掉
         if (Jobs.hasWidgets(this)) Render.all(getApplicationContext());
+        // 那一行風險每次回到這一頁都重讀已存的檔，不停在開啟當時的樣子
+        JSONObject view = App.store(this).view();
+        Screen now = Screen.of(view, App.CLOCK.now(), 0, false, java.time.ZoneId.systemDefault(), Words.of(getString(R.string.lang)));
+        risk.setText(now.risk.isEmpty() ? getString(R.string.alerts_never) : now.risk);
+        risk.setTextColor(getColor(now.riskWarn ? R.color.warn : R.color.ink));
         int visibility = restricted ? View.VISIBLE : View.GONE;
         restrictedText.setVisibility(visibility);
         restrictedButton.setVisibility(visibility);
