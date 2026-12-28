@@ -32,6 +32,7 @@ E.sameRule(rule, data);
 const fixed = E.load(data, new Uint8Array(zlib.gunzipSync(Buffer.from(read(root + 'weights.json').gz, 'base64'))));
 const started = Date.now(), now = +arg('now', started), clock = () => now + Date.now() - started, budget = +arg('minutes', 40) * 60e3, maxHours = +arg('max-hours', 48);
 let state = read(path.join(out, 'state.json')), total = { hours: 0, read: 0, quick: 0, failed: 0, capped: 0, lost: 0, off: 0, drift: 0, equityRead: 0, equityFailed: 0 }, more = false, last = null, lateWritten = false;
+const before = state ? state.last : Math.floor(started / L.HOUR) - 1, missingBefore = new Set(state?.missing);
 if (state && state.rule !== rule.id) throw Error(`state.json belongs to ${state.rule}, the rule file says ${rule.id}: a new rule needs a new record`);
 
 const lastBefore = state ? state.last : Math.floor(started / L.HOUR) - 1;
@@ -99,8 +100,10 @@ write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, 
 // 3. the public record: one file a day, written once
 const rec = state.record, written = [];
 if (rec.start === null && arg('record-from')) { rec.start = +arg('record-from'); rec.test = true; }        // test runs only
-// the record starts with the first run on main that ends with complete data
-if (rec.start === null && official && !more && st.ok) { rec.official = state.last + 1; rec.start = L.recordStart(rule, data.h0, rec.official); }
+if (rec.official === null && official && !more && st.ok) rec.official = state.last + 1;      // hours read before this are marked "back"
+// day 1 waits until the job has run without a break for a day (live.js, openRecord)
+if (official && !rec.test) L.openRecord(rec, { rule, h0: data.h0, before, last: state.last, at: started, ok: st.ok && !more && !state.missing.some(h => !missingBefore.has(h)),
+  begun: fs.existsSync(path.join(out, 'record')) && fs.readdirSync(path.join(out, 'record')).length > 0 });
 // state.json only ever counts record days whose files are already on the branch, that is, published together with their proof of time.
 // A day written in this run is counted by the next run, read back from its file. A day whose file never arrived is written again.
 const dayFile = N => `record/${L.dayOf(data.h0 + rec.start + 24 * (N - 1))}.json`;
@@ -108,6 +111,6 @@ if (rec.start !== null) { rec.days = 0; rec.missed = []; rec.last = null;
   for (let f; (f = read(path.join(out, dayFile(rec.days + 1)))); ) { rec.days++; if (f.missed) rec.missed.push(f.date); else rec.last = { day: f.day, date: f.date, rule: f.ret.cum, random: f.random.cum.p50, btc: f.btc.cum, starts: f.starts }; } }
 for (const f of L.recordFiles({ M, E, S, rule, ruleHash, rec: structuredClone(rec), missing: state.missing, now: clock(), exists: name => fs.existsSync(path.join(out, name)) })) { write(path.join(out, f.name), f.body); written.push(f.name); }
 write(path.join(out, 'state.json'), state);
-const summary = { last: state.health.lastEnd, hoursWritten: total.hours, seconds: Math.round((Date.now() - started) / 1e3), accounts: data.accounts.length, unread: state.health.unread, failedReads: total.failed, pageLimit: total.capped, olderFillsOutOfReach: total.lost, notMatchingExchange: total.off, drift: total.drift, noEquity: state.health.noEquity, quick: total.quick, fillsRead: total.read, scorable: `${list.pool}/${data.accounts.length}`, verified: `${checked.filter(x => x.match).length}/${checked.length}`, status: state.health.status, record: written, more };
+const summary = { last: state.health.lastEnd, hoursWritten: total.hours, seconds: Math.round((Date.now() - started) / 1e3), accounts: data.accounts.length, unread: state.health.unread, failedReads: total.failed, pageLimit: total.capped, olderFillsOutOfReach: total.lost, notMatchingExchange: total.off, drift: total.drift, noEquity: state.health.noEquity, quick: total.quick, fillsRead: total.read, scorable: `${list.pool}/${data.accounts.length}`, verified: `${checked.filter(x => x.match).length}/${checked.length}`, status: state.health.status, record: written, recordStart: rec.start === null ? null : L.iso(data.h0 + rec.start), cleanHours: rec.clean ?? null, more };
 console.log('SUMMARY', JSON.stringify(summary));
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `more=${more}\nrecord=${written.join(' ')}\n`);

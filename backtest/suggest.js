@@ -3,7 +3,7 @@
 import * as E from './engine.js';
 export const NAME = { open: '大戶開倉或反手', add: '大戶加倉', cut: '大戶大減倉', herd: '集體同向', crowd: '擁擠', panic: '急跌', panicbuy: '急跌且大戶買入' };
 export const GATE = { n: 200, days: 60, bp: E.ROUND_TRIP_BP };
-const usd = k => { const w = Math.abs(k) / 10; return w >= 1e4 ? `${(w / 1e4).toFixed(2)} 億美元` : `${Math.round(w).toLocaleString('en-US')} 萬美元`; };
+const usd = k => { const w = Math.abs(k) / 10; return w >= 1e4 ? `${(w / 1e4).toFixed(2)} 億美元` : w < 1 ? '不到 1 萬美元' : `${Math.round(w).toLocaleString('en-US')} 萬美元`; };
 const sgn = (x, d = 0) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(d), pct = (x, d = 1) => sgn(x * 100, d) + '%';
 const side = x => x > 0 ? '多' : '空';
 export const when = (M, i) => new Date((M.d.h0 + i) * 36e5).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
@@ -25,48 +25,67 @@ function drops(M, k, asof) {
 // how much lower the price went in the 24 hours after earlier first alerts whose outcome was known at asof
 function furtherLow(M, asof) { const v = E.signals(M).filter(s => s.kind === 'panic' && s.i + 25 <= asof).map(s => { const P = M.d.price[s.k]; return Math.min(...P.slice(s.i + 1, s.i + 26)) / P[s.i + 1] - 1; }); return v.length >= 20 ? { n: v.length, med: E.quantile(v, .5), bad: E.quantile(v, .1) } : null; }
 
+// What one account's position in a coin did over the 24 hours before asof, in thousand USD. Both ends are coins valued at the price at asof,
+// so a move in the price alone is no change. Recorded holdings are used where they exist; the fixed snapshot has only its large changes.
+// `since` / `seen` are set when the account could not be read at the start / the end: then the nearest hour that was read is used, never zero.
+function netMove(M, r, k, asof) {
+  const { d } = M, lo = asof - 25, hi = asof - 1, z = M.held ? M.heldFrom : Infinity, now = d.price[k][asof], at = i => M.held[i - z][r];
+  if (!M.byRow) { M.byRow = new Map(); for (const e of d.events) { const q = e[2] * M.K + e[1]; if (!M.byRow.has(q)) M.byRow.set(q, []); M.byRow.get(q).push(e); } M.row = new Map(d.keep.map((x, j) => [x, j])); }
+  const ev = (M.byRow.get(r * M.K + k) || []).filter(e => e[0] > lo && e[0] <= hi), old = ev.filter(e => e[0] <= z), coins = (e, x) => x * 1e3 / d.price[k][e[0]], j = M.row.get(r), known = i => i >= z ? !!at(i) : j === undefined || !!M.known[j * M.T + i];
+  let first = lo < z && !old.length && M.held ? z : lo, last = hi; while (first < hi && !known(first)) first++; while (last > lo && !known(last)) last--;
+  const a = lo < z && old.length ? coins(old[0], old[0][3]) : first >= z && at(first) ? at(first)[k] : null;
+  const b = last >= z && at(last) ? at(last)[k] : old.length ? coins(old.at(-1), old.at(-1)[4]) : null;
+  if (a === null || b === null) return null;
+  return { a: a * now / 1e3, b: b * now / 1e3, since: first > lo && first !== z ? first : null, seen: last < hi ? last : null };
+}
+const moveText = (a, b) => a === 0 ? `新開${side(b)}單 ${usd(b)}` : b === 0 ? `平掉 ${usd(a)}的${side(a)}單` : a * b < 0 ? `由${side(a)}單 ${usd(a)}反手做${side(b)}，新倉位 ${usd(b)}` : `${side(a)}單由 ${usd(a)}${Math.abs(b) > Math.abs(a) ? '加' : '減'}到 ${usd(b)}`;
+
 function build(M, asof, quick) {
   const { d } = M, recent = E.signals(M).filter(s => s.i >= asof - 24 && s.i < asof), rec = {}; for (const k of E.KINDS) rec[k] = E.record(M, k, 24, 0, asof, quick);
   const cards = [], low24 = quick ? null : furtherLow(M, asof);
   d.coins.forEach((coin, k) => {
     const S = recent.filter(s => s.k === k), D = drops(M, k, asof); if (!S.length && !D.hit.length) return;
     const by = t => S.filter(s => s.kind === t), P = d.price[k], now = P[asof], whales = [...by('open'), ...by('add'), ...by('cut')], facts = [];
-    for (const s of [...whales].sort((a, b) => Math.abs(b.b - b.a) - Math.abs(a.b - a.a)).slice(0, 5)) {
-      const what = s.kind === 'open' ? (s.a === 0 ? `新開${side(s.b)}單 ${usd(s.b)}` : `由${side(s.a)}單反手做${side(s.b)}，新倉位 ${usd(s.b)}`) : s.kind === 'add' ? `${side(s.b)}單由 ${usd(s.a)}加到 ${usd(s.b)}` : s.b === 0 ? `平掉 ${usd(s.a)}的${side(s.a)}單` : s.a * s.b < 0 ? `平掉 ${usd(s.a)}的${side(s.a)}單，改做 ${usd(s.b)}的${side(s.b)}單` : `${side(s.a)}單由 ${usd(s.a)}減到 ${usd(s.b)}`;
-      facts.push({ t: when(M, s.i), who: d.accounts[s.j], text: what });
-    }
-    const more = whales.length - facts.length, h = by('herd').at(-1), c = by('crowd').at(-1), first = D.hit[0], lastHit = D.hit.at(-1);
+    // one line per account: where its position stood 24 hours before and where it stands now, however many trades that took
+    const latest = new Map(); for (const s of [...whales].sort((a, b) => a.i - b.i)) latest.set(s.j, s);
+    const nets = [...latest.values()].map(s => ({ s, ...netMove(M, s.j, k, asof) })).filter(x => x.a !== undefined).map(x => ({ ...x, dir: Math.sign(x.b - x.a) }));
+    const moved = nets.filter(x => Math.abs(x.b - x.a) * 1e3 >= E.DEFAULTS.eventUsd).sort((x, y) => Math.abs(y.b - y.a) - Math.abs(x.b - x.a)), round = nets.length - moved.length;
+    for (const { s, a, b, since, seen } of moved.slice(0, 5)) facts.push({ t: when(M, s.i), who: d.accounts[s.j], text: moveText(a, b) + (since === null ? '' : `（從 ${when(M, since + 1)} 才讀得到）`) + (seen === null ? '' : `（這是 ${when(M, seen + 1)} 最後讀到的倉位，之後讀不到，不代表已平倉）`) });
+    const more = moved.length - facts.length, h = by('herd').at(-1), c = by('crowd').at(-1), first = D.hit[0], lastHit = D.hit.at(-1);
+    if (round) facts.push({ t: when(M, Math.max(...nets.filter(x => !moved.includes(x)).map(x => x.s.i))), text: `${moved.length ? '另有 ' : ''}${round} 個帳戶進出後，24 小時淨變動不到 ${E.DEFAULTS.eventUsd / 1e4} 萬美元` });
     if (h) facts.push({ t: when(M, h.i), text: `之前 24 小時內 ${h.up + h.dn} 個帳戶開倉或加倉，${h.up} 個做多、${h.dn} 個做空` });
     // "unusual for this coin" and "majority" are different things
     const major = c ? Math.sign(c.long - c.short) : 0, odd = c ? (c.dir > 0 ? '多' : '空') : '';
     const crowdText = c ? (major === c.dir ? `多數人做${odd}，而且比平常更集中` : major === 0 ? `多空人數相同，但比平常偏${odd}` : `比平常偏${odd}，但多數仍做${side(major)}`) : '';
     if (c) facts.push({ t: when(M, c.i), text: `持倉帳戶 ${c.long} 多、${c.short} 空：${crowdText}` });
     if (first) facts.push({ t: when(M, lastHit.i), text: `急跌條件最近一次成立：1 小時 ${pct(lastHit.h1)}，24 小時 ${pct(lastHit.h24)}${D.hit.length > 1 ? `；過去 24 小時有 ${D.hit.length} 個小時成立` : ''}` });
-    // one vote per account (its latest direction), so one busy account cannot look like agreement
-    const vote = new Map(); for (const s of [...whales].sort((a, b) => a.i - b.i)) vote.set(s.j, s.dir);
-    const up = [...vote.values()].filter(x => x > 0).length, dn = vote.size - up, votes = Math.sign(up - dn), split = !!h && votes !== 0 && votes !== h.dir, lean = split ? 0 : h ? h.dir : votes;
-    const cuts = by('cut'), closing = cuts.length > by('open').length + by('add').length, kinds = [...new Set(S.map(s => s.kind))];
-    const ok = kinds.filter(t => t !== 'crowd' && passes(rec[t])), okDir = [...new Set(ok.flatMap(t => by(t).map(s => s.dir)))], clash = ok.length && (okDir.length > 1 || (votes !== 0 && votes !== okDir[0]) || (h && h.dir !== okDir[0]));
+    // one vote per account, by the same net change as its line, so one busy account cannot look like agreement
+    const count = v => { const up = v.filter(x => x > 0).length; return [up, v.length - up]; }, [up, dn] = count(moved.map(x => x.dir)), votes = Math.sign(up - dn), split = !!h && votes !== 0 && votes !== h.dir, lean = split ? 0 : h ? h.dir : votes;
+    // mostly reducing: more accounts ended smaller than ended bigger or on the other side; a turn that left under 1M USD counts as smaller
+    const cuts = moved.filter(({ a, b }) => a !== 0 && (a * b < 0 ? Math.abs(b) < 1000 : Math.abs(b) < Math.abs(a))), closing = cuts.length > moved.length - cuts.length, kinds = [...new Set(S.map(s => s.kind))];
+    const [gu, gd] = count([...latest.values()].map(s => s.dir)), gate = Math.sign(gu - gd);     // the check behind a "trade" card stays as it was: each account's latest signal
+    const ok = kinds.filter(t => t !== 'crowd' && passes(rec[t])), okDir = [...new Set(ok.flatMap(t => by(t).map(s => s.dir)))], clash = ok.length && (okDir.length > 1 || (gate !== 0 && gate !== okDir[0]) || (h && h.dir !== okDir[0]));
     const back = first && (D.move >= 0 || (D.high > -.03 && asof - 1 - lastHit.i >= 6)), v = E.vol(M, k, asof), cap = Math.min(.05, .02 / v);
     let level, act, why, drop;
     const undo = '這些大戶回補原來的倉位';
     if (first && !back) { level = 'risk'; act = '預期波動變大，方向不明；檢查保證金'; drop = '價格回到 24 小時前的水準'; why = `${coin} 已從 24 小時高點跌 ${(-D.high * 100).toFixed(1)}%，波動放大時，強制平倉的風險先升高；過去的抄底紀錄還不能證明會賺`; }
     else if (ok.length && !clash) { level = 'trade'; act = `可以進入人工複核：做${side(okDir[0])}`; drop = undo; why = `「${NAME[ok[0]]}」通過樣本數、天數與成本門檻，方向也沒有互相矛盾；仍需新資料驗證`; }
     else if (ok.length) { level = 'review'; act = '訊號互相矛盾，不開倉'; drop = undo; why = `「${NAME[ok[0]]}」雖然通過門檻，但其他大戶或訊號方向相反`; }
-    else if (closing) { const ln = cuts.filter(s => s.a > 0).length, sh = cuts.length - ln, x = ln === sh ? '' : ln > sh ? '多' : '空'; level = 'review'; drop = undo; act = x ? `手上有${x}單的人，重新檢查持有理由；不要因此反向開倉` : '重新檢查持有理由；不要因此開倉'; why = `大戶以減倉為主（多單 ${ln} 筆、空單 ${sh} 筆），可能是看法改變，也可能只是停利或調整資金`; }
-    else if (whales.length || h) { level = 'watch'; act = '列入研究清單，不開倉'; drop = undo; why = split ? '集體訊號與大戶票數方向相反，沒有清楚訊號' : lean ? `大戶動作整體偏${side(lean)}，但同類訊號過去沒有通過門檻` : '大戶動作方向互相矛盾，沒有清楚訊號'; }
+    else if (closing) { const ln = cuts.filter(s => s.a > 0).length, sh = cuts.length - ln, x = ln === sh ? '' : ln > sh ? '多' : '空'; level = 'review'; drop = undo; act = x ? `手上有${x}單的人，重新檢查持有理由；不要因此反向開倉` : '重新檢查持有理由；不要因此開倉'; why = `多數大戶在減倉（${ln} 個帳戶減多單、${sh} 個減空單），可能是看法改變，也可能只是停利或調整資金`; }
+    else if (round && !moved.length && !h && !c && !first) { level = 'watch'; act = '不需要動作'; drop = '出現新的大額淨變動'; why = '大戶進出後，倉位和 24 小時前差不多'; }
+    else if (moved.length || h) { level = 'watch'; act = '列入研究清單，不開倉'; drop = undo; why = split ? '集體訊號與大戶票數方向相反，沒有清楚訊號' : lean ? `大戶動作整體偏${side(lean)}，但同類訊號過去沒有通過門檻` : '大戶動作方向互相矛盾，沒有清楚訊號'; }
     else if (c && !first) { level = major === c.dir ? 'review' : 'watch'; drop = '多空人數回到平常範圍'; act = major === c.dir ? `手上有${odd}單的人，檢查是否和多數人押同一邊` : '留意持倉人數正在改變，不需要動作'; why = major === c.dir ? `追蹤帳戶${crowdText}；反轉時，同方向的人可能同時出場` : `追蹤帳戶${crowdText}，還稱不上擁擠`; }
     else { level = 'watch'; act = '急跌後已回升；仍要確認保證金足夠'; drop = '再次急跌時會重新警示'; why = `${coin} 過去 24 小時曾急跌，現在${D.move >= 0 ? `比 24 小時前高 ${(D.move * 100).toFixed(1)}%` : `離高點只差 ${(-D.high * 100).toFixed(1)}%`}`; }
     const lastI = Math.max(...S.map(s => s.i), lastHit ? lastHit.i : 0), card = { coin, k, level, act, why };
     if (!quick) {
-      const agree = [vote.size ? `${vote.size} 個大戶各算一票：${up} 個動作偏多、${dn} 個偏空` : '', h ? `集體方向偏${side(h.dir)}` : '', c ? crowdText : ''].filter(Boolean), note = split ? '集體訊號和大戶票數相反，互相抵消。' : lean && c ? (lean === c.dir ? '新動作和持倉變化同方向。' : '新動作和持倉變化方向相反，證據互相抵消。') : up && dn ? '方向分歧，要打折看待。' : vote.size === 1 ? '只有一個帳戶，可能是個別原因。' : '';
+      const agree = [moved.length ? `${moved.length} 個大戶照 24 小時淨變動各算一票：${up} 個偏多、${dn} 個偏空` : '', h ? `集體方向偏${side(h.dir)}` : '', c ? crowdText : ''].filter(Boolean), note = split ? '集體訊號和大戶票數相反，互相抵消。' : lean && c ? (lean === c.dir ? '新動作和持倉變化同方向。' : '新動作和持倉變化方向相反，證據互相抵消。') : up && dn ? '方向分歧，要打折看待。' : moved.length === 1 ? '只有一個帳戶，可能是個別原因。' : '';
       const steps = [
         { q: '這代表什麼？', a: whales.length ? '減倉和開倉都是已發生的成交，不是猜測。但只看得到 Hyperliquid 的部位，大戶可能在別的交易所有相反部位，所以動作不等於看法。' : first ? '這是價格已經發生的變化，不是預測。急跌後可能續跌，也可能反彈。' : '這是人數上的變化，不是金額，也不代表接下來的方向。' },
         { q: '訊號之間一致嗎？', a: agree.length ? agree.join('；') + '。' + note : '只有價格訊號，沒有大戶動作可以比對。' }];
       if (first) steps.push({ q: '現在才行動，還有用嗎？', a: `目前離 24 小時高點 ${pct(D.high)}。${low24 ? `過去 ${low24.n} 次警示之後，24 小時內再跌的中位數是 ${pct(low24.med)}，最差一成跌超過 ${(-low24.bad * 100).toFixed(1)}%。` : '過去警示不到 20 次，無法估計還會跌多少。'}警示通常在跌了一段之後才出現。` });
       else steps.push({ q: '現在才行動，來得及嗎？', a: `${D.move === null ? '' : `${coin} 過去 24 小時 ${pct(D.move)}。`}來回成本約 ${E.ROUND_TRIP_BP} bp，任何優勢都要先超過它。` });
       if (kinds.length) steps.push({ q: '同類訊號過去有用嗎？', list: kinds.map(t => ({ kind: NAME[t], text: recText(rec[t]), pass: t !== 'crowd' && passes(rec[t]), why: t === 'crowd' ? '只當作風險資訊，不當作方向' : whyNot(rec[t]) })) });
-      const against = []; if (split) against.push('集體訊號與大戶票數相反'); if (up && dn) against.push(`${up} 個大戶動作偏多、${dn} 個偏空`); if (vote.size === 1) against.push('只有單一帳戶'); if (c && lean && major === c.dir && lean === c.dir) against.push('同方向已經擁擠'); if (whales.length || h || c) against.push('看不到其他交易所的對沖部位'); if (first) against.push('急跌後也常反彈，現在減碼可能賣在低點'); if (!ok.length && kinds.length) against.push('相關訊號都沒通過歷史門檻');
+      const against = []; if (split) against.push('集體訊號與大戶票數相反'); if (up && dn) against.push(`${up} 個大戶動作偏多、${dn} 個偏空`); if (moved.length === 1) against.push('只有單一帳戶'); if (c && lean && major === c.dir && lean === c.dir) against.push('同方向已經擁擠'); if (whales.length || h || c) against.push('看不到其他交易所的對沖部位'); if (first) against.push('急跌後也常反彈，現在減碼可能賣在低點'); if (!ok.length && kinds.length) against.push('相關訊號都沒通過歷史門檻');
       const oc = asof + 24 <= M.T ? { ret: P[asof + 24] / now - 1, low: Math.min(...P.slice(asof, asof + 25)) / now - 1 } : null;
       const dirKinds = kinds.filter(t => t !== 'crowd');
       Object.assign(card, { facts, more, steps, against, price: now, vol: v, cap, size: level === 'trade' ? cap : 0, trade: level === 'trade', drop, until: when(M, lastI + 25), after: oc,
