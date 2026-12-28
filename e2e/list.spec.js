@@ -2,7 +2,6 @@
 // The list here is made by the same function that writes list.json, from the data in this repository.
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import zlib from 'node:zlib';
 import * as E from '../backtest/engine.js';
 import { listNow } from '../backtest/live.js';
@@ -247,7 +246,7 @@ test('with no accounts kept on this phone, the line about risk and the list are 
 });
 
 test('the page of the release before this one works with this script: the cache can pair them', async ({ page }) => {
-  const old = execFileSync('git', ['show', 'aa61226:index.html'], { encoding: 'utf8' });
+  const old = fs.readFileSync(new URL('./fixtures/index-before-risk-line.html', import.meta.url), 'utf8');     // index.html as it was before this change
   expect(old).not.toContain('id="risk"');
   await page.route((url) => url.pathname === '/' || url.pathname === '/index.html', (route) => route.fulfill({ contentType: 'text/html', body: old }));
   await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
