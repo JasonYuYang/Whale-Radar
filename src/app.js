@@ -1,6 +1,6 @@
 import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeRisk, computeStats, findHedges, money, nearestLiq } from './core.js';
 import { KEY, elsewhereOf, isCurrent, load, refresh, save, withPool } from './radar.js';
-import { LIVE_KEY, fetchLive, heldRows, loadLive, riskLine, saveLive } from './live.js';
+import { LIVE_KEY, fetchLive, heldRows, listStale, loadLive, riskLine, saveLive } from './live.js';
 import { unread, warnings } from './notes.js';
 
 /** @typedef {import('./core.js').Position} Position */
@@ -82,11 +82,11 @@ function boardRow(address, i) {
       current ? null : h('span', { className: 'sub down' }, '讀不到最新資料，以下是舊的'),
       main ? h('span', { className: 'sub' }, side(main), ` ${main.coin} ${money(main.value)}`,
           positions.length > 1 ? ` +${positions.length - 1}` : '', hedge)
-          : h('span', { className: 'sub' }, '空倉')),
+          : h('span', { className: 'sub' }, address in state.snapshots ? '空倉' : '倉位沒讀到')),
     sparkline((state.history[address]?.week ?? []).map((p) => p.pnl)),
     h('span', { className: 'right' },
       h('span', { className: 'score' }, r ? `${Math.round(r.score)} 分` : '—'),
-      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `離強平 ${pct(liq)}`)),
+      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `離強平 ${address in state.snapshots ? pct(liq) : '不明'}`)),
   ));
   if (open === address && r) li.append(detail(r, positions));
   return li;
@@ -136,12 +136,12 @@ function listRow(row) {
       h('span', { className: 'name' }, `第 ${row.place} 名　${row.name}`, act ? h('span', { className: 'act' }, act) : null),
       read && !current ? h('span', { className: 'sub down' }, '讀不到最新倉位，以下是舊的') : null,
       h('span', { className: 'sub' }, h('span', { className: row.side.dir === 'long' ? 'up' : row.side.dir === 'short' ? 'down' : '' }, labelOf(row, main)), late,
-        main ? (other > 0 ? '　主市場最大倉 ' : '　最大倉 ') : '', main ? side(main) : null, main ? ` ${main.coin} ${money(main.value)}${positions.length > 1 ? ` +${positions.length - 1}` : ''}` : ''),
+        main ? (other > 0 ? '　主市場最大倉 ' : '　最大倉 ') : '', main ? side(main) : null, main ? ` ${main.coin} ${money(main.value)}${positions.length > 1 ? ` +${positions.length - 1}` : ''}` : read ? '' : '　倉位沒讀到'),
       other > 0 ? h('span', { className: 'sub' }, `其他市場另有 ${money(other)}，沒有列在這裡`) : null,
       notes.length ? h('span', { className: 'sub warn' }, notes.slice(0, 2).map((n) => n.tag).join('・')) : null),
     h('span', { className: 'right' },
       h('span', { className: 'sub' }, row.lev === null ? '槓桿不明' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}`),
-      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, other > 0 ? `主市場離強平 ${pct(liq)}` : `離強平 ${pct(liq)}`)),
+      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `${other > 0 ? '主市場' : ''}離強平 ${read ? pct(liq) : '不明'}`)),
   ));
   if (open === address) li.append(h('div', { className: 'detail' },
     h('h3', {}, '他怎麼交易'),
@@ -156,7 +156,7 @@ function listRow(row) {
     ...(positions.length ? positions.slice(0, 5).map((p) => h('p', {}, side(p),
       ` ${p.coin} ${money(p.value)}・${p.leverage} 倍・`,
       h('span', { className: p.upnl >= 0 ? 'up' : 'down' }, `${p.upnl >= 0 ? '浮盈' : '浮虧'} ${money(Math.abs(p.upnl))}`),
-      `・離強平 ${pct(p.liqPct)}`)) : [h('p', {}, read ? '空倉' : '還沒讀到')]),
+      `・離強平 ${pct(p.liqPct)}`)) : [h('p', {}, read ? '空倉' : '倉位沒讀到，不代表空倉。')]),
     h('p', { className: 'sub' }, address)));
   return li;
 }
@@ -215,7 +215,7 @@ function render() {
   adopt();
   const focused = document.activeElement?.id;
   const rows = heldRows(live.list);
-  const line = live.tried || live.alerts ? riskLine(live.alerts, Date.now()) : null;
+  const line = live.tried || live.alerts ? riskLine(live.alerts, Date.now(), clock) : null;
   $('risk').hidden = !line;
   $('risk').textContent = line ? line.text : '';
   $('risk').className = line ? `risk ${line.code}` : 'risk';
@@ -226,7 +226,7 @@ function render() {
 
   const notices = [
     error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
-    rows && live.list && Date.now() - Date.parse(live.list.dataTime) > 4 * 36e5 && `名單是 ${clock(Date.parse(live.list.dataTime))} 的資料，之後還沒能更新，方向和警示可能已經不同。`,
+    rows && live.list && listStale(live.list, Date.now()) && `資料不完整：名單是 ${clock(Date.parse(live.list.dataTime))} 的資料，${live.list.status === 'ok' ? '之後還沒能更新，' : '當時有太多帳戶讀不到，'}方向和警示可能已經不同。`,
     !rows && state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
     !rows && state.scoredAt && Date.now() - state.scoredAt > DAY + 5 * EVERY && `分數是 ${clock(state.scoredAt)} 算的，還沒能更新。`,
     !rows && state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,

@@ -4,13 +4,15 @@
 export const LIVE_URL = 'https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/';
 export const LIVE_KEY = 'whale-radar-live-v1';
 export const INCOMPLETE = '資料不完整，無法判斷風險';
+export const STALE_HOURS = 3;     // the same limit as backtest/rule.json (health.staleHours); a test holds them together
 
 /** @typedef {import('./insights.js').Insight} Insight */
 /**
  * @typedef {{a:string, name:string, place:number, held:boolean, lev:number|null, turn:number|null, turnDays:number|null,
  *   side:{dir:string, label:string}, info:Insight|null, infoAt:string|null}} Row
  * @typedef {{v:number, ready:boolean, at:string, dataTime:string, pool:number, total:number, status:string, rows:Row[]}} List
- * @typedef {{status:string, goodUntil:string, dataTime:string, line:{code:string, text:string, coins?:string[]}}} Alerts
+ * @typedef {{status:string, goodUntil:string, dataTime:string, line:{code:string, text:string, coins?:string[]},
+ *   lastRisk?:{at:string, coins:string[]}|null}} Alerts
  * @typedef {{list:List|null, alerts:Alerts|null, tried:boolean}} Live
  */
 
@@ -63,12 +65,19 @@ export async function fetchLive(live) {
 
 /**
  * The one line for the top of the page. Incomplete data comes first: an old "nothing new" must never look current.
- * @param {Alerts|null} alerts @param {number} now @returns {{code:string, text:string}}
+ * When the last complete data carried a warning, that warning stays visible with its time: losing the data does not end a fall.
+ * @param {Alerts|null} alerts @param {number} now @param {(t:number)=>string} [clock] @returns {{code:string, text:string}}
  */
-export function riskLine(alerts, now) {
-  if (!alerts || alerts.status !== 'ok' || now > Date.parse(alerts.goodUntil)) return { code: 'incomplete', text: INCOMPLETE };
-  return { code: alerts.line.code, text: alerts.line.text };
+export function riskLine(alerts, now, clock = (t) => new Date(t).toISOString().slice(5, 16).replace('T', ' ')) {
+  if (!alerts) return { code: 'incomplete', text: INCOMPLETE };
+  const { line, dataTime } = alerts, at = Date.parse(dataTime);
+  if (alerts.status === 'ok' && now <= Date.parse(alerts.goodUntil)) return { code: line.code, text: Number.isFinite(at) ? `${line.text}（資料 ${clock(at)}）` : line.text };
+  const was = line.code === 'risk' && Array.isArray(line.coins) ? { at: dataTime, coins: line.coins } : alerts.lastRisk, t = was ? Date.parse(was.at) : NaN;
+  if (!was || !Array.isArray(was.coins) || !was.coins.length || !Number.isFinite(t)) return { code: 'incomplete', text: INCOMPLETE };
+  return { code: 'incomplete', text: `${INCOMPLETE}。最後一次警示（${clock(t)}）：急跌 ${was.coins.slice(0, 2).join('、')}${was.coins.length > 2 ? ` 等 ${was.coins.length} 檔` : ''}` };
 }
+/** Is the list too old, or marked incomplete, to be read as current? @param {List} list @param {number} now */
+export const listStale = (list, now) => list.status !== 'ok' || now - Date.parse(list.dataTime) > STALE_HOURS * 36e5;
 
 /** The six on the list, in the rule's order, once the screens have switched to it. @param {List|null} list @returns {Row[]|null} */
 export const heldRows = (list) => (list && list.ready ? list.rows.filter((r) => r.held) : null);

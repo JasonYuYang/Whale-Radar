@@ -119,7 +119,20 @@ export function book(M, res, to) {
   const i = Math.min(to, M.T) - 1, a = at(i), b = res.rets.length > 30 ? at(i - 24) : null, sum = f => a.w.reduce((s, x) => s + f(x), 0);
   return { at: when(M, i + 1), net: sum(x => x), gross: sum(Math.abs), rows: M.d.coins.map((coin, k) => ({ coin, w: a.w[k], was: b ? b.w[k] : null, long: a.n[k][0], short: a.n[k][1] })).filter(x => Math.abs(x.w) >= .005).sort((x, y) => Math.abs(y.w) - Math.abs(x.w)) };
 }
-// How the list's net side moved since 24 hours before, split in two: what the same accounts did to their own books, and what changing members did.
+// What an account's own trades did to its net side over hours p+1..i, as a share of its equity: coins bought or sold at the hour's price.
+// The rest of the change is price and equity moving under it. Needs the recorded holdings, so null for hours of the fixed snapshot.
+function traded(M, j, p, i) {
+  if (!M.held || p < M.heldFrom) return null;
+  const r = M.d.keep[j], at = h => M.held[h - M.heldFrom][r]; let sum = 0, scale = null;
+  for (let h = p; h <= i; h++) {
+    const c = at(h); if (!c) return null;
+    let gross = 0, w = 0; for (let k = 0; k < M.K; k++) { gross += Math.abs(c[k]) * (M.d.price[k][h + 1] || 0); w += Math.abs(M.W[(j * M.T + h) * M.K + k]); }
+    if (gross > 0 && w > 0) scale = w / gross;      // one over equity, after the 3x cap; an empty book keeps the last one
+    if (h > p) { const b = at(h - 1); let usd = 0; for (let k = 0; k < M.K; k++) usd += (c[k] - b[k]) * (M.d.price[k][h + 1] || 0); if (usd) { if (scale === null) return null; sum += usd * scale; } }
+  }
+  return sum;
+}
+// How the list's net side moved since 24 hours before, split in three: what the same accounts traded, what price and equity did, and what changing members did.
 // For the detail page only. The six flip together often enough that as a headline it would be noise.
 export function tilt(M, res, to) {
   const i = Math.min(to, M.T) - 1, p = i - 24; if (!res.log.length || p < res.log[0].i) return null;
@@ -128,7 +141,8 @@ export function tilt(M, res, to) {
   const a = at(p), b = at(i), read = (held, x) => held.every(j => M.known[j * M.T + x]);
   if (!read(a, p) || !read(a, i) || !read(b, i)) return { unknown: true };     // an account that could not be read counts as flat in W: that is not the account changing its book
   const was = net(a, p), mid = net(a, i), now = net(b, i);
-  return { was, now, own: mid - was, swap: now - mid, changed: a.filter(j => !b.includes(j)).length };
+  const t = a.map(j => traded(M, j, p, i)), own = mid - was, trade = t.includes(null) ? null : t.reduce((s, x) => s + x / a.length, 0);
+  return { was, now, own, trade, price: trade === null ? null : own - trade, swap: now - mid, changed: a.filter(j => !b.includes(j)).length };
 }
 // why each account is in the copy list at the last ranking
 export function roster(M, res, look, every) {

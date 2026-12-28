@@ -126,6 +126,13 @@ assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale 
 // the list's move since yesterday is not computed when one of its accounts could not be read
 { const r0 = E.run(Mx, { from: rule.from, to: Mx.T }), t0 = S.tilt(Mx, r0, Mx.T); assert(Math.abs(t0.own + t0.swap - (t0.now - t0.was)) < 1e-9);
   const j = r0.held[0], keep = Mx.known[j * Mx.T + Mx.T - 1]; Mx.known[j * Mx.T + Mx.T - 1] = 0; assert.deepEqual(S.tilt(Mx, r0, Mx.T), { unknown: true }); Mx.known[j * Mx.T + Mx.T - 1] = keep; }
+// price is not trading: the same coins held through a 10% fall move the list's net side, and none of it is called a trade
+{ const rows = [...Mx.keep ?? Mx.d.keep], HRS = 30, r1 = E.run(Mx, { from: rule.from, to: T }), held = r1.held.map(j => M.d.keep[j]), px0 = d.price.map(p => p[T]);
+  const make = sell => Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px: px0.map(v => v * (1 - .1 * Math.max(0, i) / HRS)), fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
+    d.accounts.forEach((_, r) => { x.pos[r] = d.coins.map((_, k) => k ? 0 : (sell && i >= 20 ? 5e5 : 1e6) / px0[0]); if (q === 0 || i === 0) x.eq[r] = [1e6, (base + i) * H]; }); return x; });
+  for (const sell of [false, true]) { const Mt = E.extend(M, make(sell)), res = E.run(Mt, { from: rule.from, to: Mt.T }), t = S.tilt(Mt, res, Mt.T);
+    assert(Math.abs(t.trade + t.price + t.swap - (t.now - t.was)) < 1e-9, 'three parts add up'); if (sell) assert(t.trade < -.4 && t.trade > -.5, String(t.trade)); else { assert.equal(t.trade, 0); assert(t.price < -.05, String(t.price)); } } }
+console.log('the list since yesterday: trades, price and members are kept apart');
 const list = L.listNow(Mx, E, rule); assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));
