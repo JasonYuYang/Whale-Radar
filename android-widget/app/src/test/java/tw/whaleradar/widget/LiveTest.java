@@ -248,6 +248,32 @@ public class LiveTest {
         assertEquals(QUIET, w.screen().risk);
     }
 
+    /** 網路剛恢復：最先送出的那一行落空了，後面的倉位讀到了，就再讀一次，不讓它舊到下一次更新。 */
+    @Test
+    public void aLineMissedWhileTheNetworkWasComingBackIsReadAgainInTheSameUpdate() {
+        Fakes.World w = world(false);
+        w.net.alerts = Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH");
+        w.update();
+        w.net.asked.clear();
+        boolean[] first = {true};
+        w.net.hook = (type, user) -> {
+            if (type.equals("alerts") && first[0]) {
+                first[0] = false;
+                throw new java.io.IOException("network not back yet");
+            }
+        };
+        w.update();
+        assertEquals(2, java.util.Collections.frequency(w.net.asked, "alerts"));
+        assertEquals("急跌：ETH，預期波動變大，方向不明", w.screen().risk);
+        // 整個斷網時沒有倉位讀得到，就不多試：只問一次，照樣標成舊的
+        w.net.hook = (type, user) -> {};
+        w.net.offline = true;
+        w.net.asked.clear();
+        w.update();
+        assertEquals(1, java.util.Collections.frequency(w.net.asked, "alerts"));
+        assertTrue(w.screen().risk.endsWith("舊 09:00"));
+    }
+
     /** 保留哪些地址、算不算失敗，名單和排名檔是同一條規則。 */
     @Test
     public void anEmptyListCountsAsNothingToReadOnlyWhenItWasActuallyRead() throws Exception {
