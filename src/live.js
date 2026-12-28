@@ -17,10 +17,13 @@ export const INCOMPLETE = '資料不完整，無法判斷風險';
 /** @param {any} x @returns {List|null} */
 export function parseList(x) {
   const num = (/** @type {unknown} */ v) => v === null || (typeof v === 'number' && Number.isFinite(v));
-  const ok = x && x.v === 2 && Array.isArray(x.rows) && typeof x.pool === 'number' && typeof x.total === 'number'
+  const ok = !!x && x.v === 2 && Array.isArray(x.rows) && typeof x.pool === 'number' && typeof x.total === 'number'
     && Number.isFinite(Date.parse(x.at)) && Number.isFinite(Date.parse(x.dataTime))
     && x.rows.every((/** @type {any} */ r) => /^0x[0-9a-f]{40}$/.test(r?.a) && typeof r.name === 'string' && Number.isInteger(r.place) && typeof r.held === 'boolean'
-      && typeof r.side?.label === 'string' && typeof r.side.dir === 'string' && num(r.lev) && num(r.turn) && (r.info === null || typeof r.info === 'object'));
+      && r.place >= 1 && typeof r.side?.label === 'string' && typeof r.side.dir === 'string' && num(r.lev) && !(r.lev < 0) && num(r.turn) && !(r.turn < 0)
+      && (r.infoAt == null || Number.isFinite(Date.parse(r.infoAt)))
+      && (r.info === null || (typeof r.info === 'object' && (r.info.unread === undefined || Array.isArray(r.info.unread)))))
+    && typeof x.ready === 'boolean' && x.rows.filter((/** @type {any} */ r) => r.held).length <= 6;
   return ok ? x : null;
 }
 /** @param {any} x @returns {Alerts|null} */
@@ -40,17 +43,22 @@ export function saveLive(live) {
   try { localStorage.setItem(LIVE_KEY, JSON.stringify({ list: live.list, alerts: live.alerts })); } catch { /* private mode */ }
 }
 
-/** A file that cannot be read keeps the one already here; its own time then says how old it is. @param {Live} live @returns {Promise<Live>} */
+/**
+ * With no network the files already here are kept; their own times then say how old they are.
+ * When the server did answer and alerts.json is missing or not what the page expects, there is no line about risk to trust:
+ * an older "nothing new" must not stand in for it. A list that cannot be read keeps the last good one, which says its own age.
+ * @param {Live} live @returns {Promise<Live>}
+ */
 export async function fetchLive(live) {
   /** @param {string} name */
   const get = async (name) => {
     try {
       const res = await fetch(LIVE_URL + name, { cache: 'no-cache', signal: AbortSignal.timeout(10_000) });
-      return res.ok ? await res.json() : null;
-    } catch { return null; }
+      return { answered: true, body: res.ok ? await res.json().catch(() => null) : null };
+    } catch { return { answered: false, body: null }; }
   };
   const [list, alerts] = await Promise.all([get('list.json'), get('alerts.json')]);
-  return { list: parseList(list) ?? live.list, alerts: parseAlerts(alerts) ?? live.alerts, tried: true };
+  return { list: parseList(list.body) ?? live.list, alerts: alerts.answered ? parseAlerts(alerts.body) : live.alerts, tried: true };
 }
 
 /**

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sideOf, unread, warnings } from '../src/notes.js';
 import { emptyState, withPool } from '../src/radar.js';
+import { fetchLive } from '../src/live.js';
 import { INCOMPLETE, heldRows, parseAlerts, parseList, riskLine } from '../src/live.js';
 
 /** @param {object} [more] @returns {any} */
@@ -17,10 +18,13 @@ test('side: the net side after longs, shorts and spot are set against each other
   // the biggest position is long but the book as a whole is short: say so, do not count it as a long
   assert.deepEqual(sideOf(info({ net: -1e6 })), { dir: 'short', label: '淨空' });
   assert.deepEqual(sideOf(info({ net: 1e6, top: { coin: 'ETH', long: false, value: 2e6, entry: 1, hedgedPct: 0 } })), { dir: 'long', label: '淨多' });
-  // half or more of the top position offset by spot is a hedge; under half is still a bet (the widget's 50% line)
-  assert.equal(sideOf(info({ top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 50 } })).label, '已對沖');
-  assert.equal(sideOf(info({ net: -3e6, top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 49 } })).label, '偏空');
+  // hedged means the net is small beside everything held (under a tenth); a clear net keeps its side even when the top position is offset by spot
   assert.equal(sideOf(info({ net: 100, gross: 4e6 })).label, '已對沖');
+  assert.equal(sideOf(info({ net: -3.9e5, gross: 4e6, top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 0 } })).label, '已對沖');
+  assert.equal(sideOf(info({ net: -4.1e5, gross: 4e6, top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 0 } })).label, '偏空');
+  assert.deepEqual(sideOf(info({ net: -6.26e6, gross: 7.7e6, top: { coin: 'BTC', long: false, value: 2.7e6, entry: 1, hedgedPct: 53 } })), { dir: 'short', label: '偏空' });
+  assert.deepEqual(sideOf(info({ net: 1.24e6, gross: 5.2e6, top: { coin: 'BTC', long: false, value: 2.7e6, entry: 1, hedgedPct: 53 } })), { dir: 'long', label: '淨多' });
+  assert.equal(warnings(info({ net: -6.26e6, gross: 7.7e6, top: { coin: 'BTC', long: false, value: 2.7e6, entry: 1, hedgedPct: 53 } }))[0].tag, '對沖 53%');
   assert.equal(sideOf(info({ net: 0, gross: 0, top: null })).label, '空倉');
   assert.deepEqual(sideOf(null), { dir: 'unknown', label: '方向不明' });
   // spot or the other markets unread: a hedged short would look like a plain short, so no side is given
@@ -62,6 +66,12 @@ test('files that are not what the page expects are not used', () => {
   // a row without its numbers would break the page every time it draws, so the whole file is refused
   assert.equal(parseList({ ...list, rows: [{ ...row, lev: 'x' }] }), null);
   assert.equal(parseList({ ...list, dataTime: 'yesterday' }), null);
+  assert.equal(parseList({ ...list, ready: 'false' }), null);
+  assert.equal(parseList({ ...list, rows: [{ ...row, place: 0 }] }), null);
+  assert.equal(parseList({ ...list, rows: [{ ...row, lev: -5 }] }), null);
+  assert.equal(parseList({ ...list, rows: [{ ...row, infoAt: 'soon' }] }), null);
+  assert.equal(parseList({ ...list, rows: [{ ...row, info: { unread: 'spot' } }] }), null);
+  assert.equal(parseList({ ...list, rows: Array.from({ length: 7 }, () => row) }), null);
   assert.equal(parseList(list), list);
   assert.equal(parseList({ ...list, rows: [{ ...row, a: 'javascript:1' }] }), null);
   // before the switch the page keeps its own six
@@ -79,4 +89,16 @@ test('after the switch, editing my own accounts keeps what is known about the si
   assert.equal(Object.keys(added.extras).length, 6);
   const removed = withPool({ ...added, snapshots: { ...added.snapshots, [mine.address]: snap } }, { added: [], removed: [mine.address] });
   assert.deepEqual(Object.keys(removed.snapshots).sort(), [...six].sort());
+});
+
+test('alerts.json: no network keeps the copy already here; an answer that cannot be used leaves no line to trust', async (t) => {
+  const good = { status: 'ok', goodUntil: '2026-12-28T06:00Z', dataTime: '2026-12-28T03:00Z', line: { code: 'none', text: '今天沒有新的風險警示' } };
+  const had = { list: null, alerts: good, tried: false }, real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async () => { throw new TypeError('offline'); };
+  assert.equal((await fetchLive(had)).alerts, good);
+  for (const res of [new Response('gone', { status: 404 }), new Response('<html>'), new Response('{}'), new Response(JSON.stringify({ ...good, goodUntil: undefined }))]) {
+    globalThis.fetch = async () => res.clone();
+    assert.equal((await fetchLive(had)).alerts, null);
+  }
 });

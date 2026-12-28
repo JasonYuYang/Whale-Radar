@@ -68,16 +68,20 @@ const st = L.status(state.health, rule, clock()); state.health.status = st.ok ? 
 if (!st.ok || lateWritten || started - (lastBefore + 1) * L.HOUR > rule.health.staleHours * L.HOUR) state.okSince = null; else state.okSince ??= state.last;
 const okHours = state.okSince === null ? 0 : state.last - state.okSince + 1;
 if (!state.switched && state.record.official !== null && okHours >= SWITCH_AFTER) state.switched = L.iso(state.last + 1);
-// Names, and what a follower should know about each listed account (src/insights.js). The six on the list are re-read every hour,
-// the others once a day. A failed read keeps what was known, with its time.
+// Names, and what a follower should know about each listed account (src/insights.js). The six on the list are re-read on every run.
+// The others are re-read when the holdings on record have changed since their details were read, and once a day otherwise.
+// A failed read keeps what was known, with its time; a side that the record has since moved away from is not given.
 let names = new Map(); try { names = new Map(read(path.join(root, '../pool.json'), { accounts: [] }).accounts.map(a => [a.address, a.name])); } catch (e) { console.error('pool.json could not be used for names:', e.message); }
 const cache = state.info ||= {};
-const old = x => !cache[x.a] || clock() - cache[x.a].t > (x.held ? 50 * 60e3 : 24 * L.HOUR), turn = n => v => [...v.slice(n % (v.length || 1)), ...v.slice(0, n % (v.length || 1))],
-  due = list.rows.filter(x => x.held && old(x)).concat(turn(state.last)(list.rows.filter(x => !x.held && old(x))).slice(0, 12));     // a different dozen each hour, so one that keeps failing cannot hold the others up
+const posOf = a => state.pos[data.accounts.indexOf(a)] ?? null;
+const same = (p, q) => !!p && !!q && p.length === q.length && p.every((v, k) => Math.abs(v - q[k]) <= 1e-9 + 0.01 * Math.max(Math.abs(v), Math.abs(q[k])));
+const moved = x => !cache[x.a] || !same(cache[x.a].pos, posOf(x.a)), aged = x => clock() - cache[x.a].t > 24 * L.HOUR;
+const turn = n => v => [...v.slice(n % (v.length || 1)), ...v.slice(0, n % (v.length || 1))], rest = list.rows.filter(x => !x.held),
+  due = list.rows.filter(x => x.held).concat(rest.filter(moved), turn(state.last)(rest.filter(x => !moved(x) && aged(x))).slice(0, 12));     // a different dozen each hour, so one that keeps failing cannot hold the others up
 let infoFailed = 0;
 if (due.length) {
   const dexes = await api.dexes().catch(() => null);
-  if (dexes) await settle(due, async x => { const g = await gather(x.a, clock(), dexes); if (!g) { infoFailed++; return; } cache[x.a] = { t: clock(), v: insightOf(g), sizes: sizesOf([...g.positions, ...(g.other ?? [])]) }; });
+  if (dexes) await settle(due, async x => { const g = await gather(x.a, clock(), dexes); if (!g) { infoFailed++; return; } const p = posOf(x.a); cache[x.a] = { t: clock(), v: insightOf(g), sizes: sizesOf([...g.positions, ...(g.other ?? [])]), pos: p ? [...p] : null }; });
   else infoFailed = due.length;
 }
 for (const a of Object.keys(cache)) if (!list.rows.some(x => x.a === a)) delete cache[a];
@@ -85,8 +89,10 @@ for (const a of Object.keys(cache)) if (!list.rows.some(x => x.a === a)) delete 
 const usable = x => cache[x.a] && clock() - cache[x.a].t < (x.held ? 6 : 48) * L.HOUR;
 const dup = duplicates(list.rows.filter(usable).sort((a, b) => a.place - b.place).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
 const { run, ...listFile } = list;
+const EQUITY_MAX_AGE = 48 * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
 listFile.rows = list.rows.map(x => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
-  return { ...x, ...L.turnover(hours, r, state.eq[r] ? state.eq[r][0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
+  const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
+  return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
 write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
 write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, clock()), health: state.health });
 

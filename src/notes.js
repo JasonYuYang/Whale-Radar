@@ -5,6 +5,7 @@
 
 export const CARRY_PCT = 10;      // open loss above this share of equity: he is holding a losing book
 export const HEDGE_PCT = 50;      // top position offset by spot above this share: not a directional bet
+export const NEUTRAL_SHARE = 0.1; // net below this share of everything held: no side worth naming
 export const MIN_ADDS = 10;
 export const LOSING_ADDS = 0.6;
 
@@ -17,7 +18,9 @@ const md = (t) => { const d = new Date(t); return `${d.getUTCMonth() + 1}/${d.ge
 
 /**
  * The side an account is on after its longs, shorts and spot are set against each other. One definition for every screen.
- * `label` says so when the biggest position points the other way, or is mostly offset by spot.
+ * The side is the sign of the net and nothing else. It is called hedged only when the net is small beside everything held;
+ * a biggest position that is offset by spot is a warning (see `warnings`), not a reason to hide a clear net side.
+ * `label` says so when the biggest position points the other way.
  * @param {Pick<Insight, 'net'|'gross'|'top'|'unread'>|null} info
  * @returns {{dir:'long'|'short'|'flat'|'unknown', label:string}}
  */
@@ -26,8 +29,7 @@ export function sideOf(info) {
   // Without the spot balances or the other markets the net side cannot be known: a hedged short would read as a plain short.
   if (info.unread?.some((u) => u === 'spot' || u === 'other')) return { dir: 'unknown', label: '方向不明' };
   if (info.gross < 1) return { dir: 'flat', label: '空倉' };
-  if (info.top && info.top.hedgedPct !== null && info.top.hedgedPct >= HEDGE_PCT) return { dir: 'flat', label: '已對沖' };
-  if (Math.abs(info.net) < Math.max(1, info.gross * 0.01)) return { dir: 'flat', label: '已對沖' };
+  if (Math.abs(info.net) < Math.max(1, info.gross * NEUTRAL_SHARE)) return { dir: 'flat', label: '已對沖' };
   const long = info.net > 0, differs = !!info.top && info.top.long !== long;
   return { dir: long ? 'long' : 'short', label: differs ? (long ? '淨多' : '淨空') : long ? '偏多' : '偏空' };
 }

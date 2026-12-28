@@ -2,6 +2,7 @@
 // The list here is made by the same function that writes list.json, from the data in this repository.
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import zlib from 'node:zlib';
 import * as E from '../backtest/engine.js';
 import { listNow } from '../backtest/live.js';
@@ -182,6 +183,80 @@ test('after the switch: what could not be read is said, and the side is not gues
   await expect(page.locator('#board > li').first().locator('.detail')).toContainText('方向與警示讀於');
   // a list that has not been renewed for hours is said to be old
   await expect(page.locator('#notice')).toContainText('之後還沒能更新');
+});
+
+test('after the switch: a side that counts other markets never sits beside a main-market position as if that were the whole book', async ({ page }) => {
+  // the real case: net short because of a short in another market, while the only position this page reads is a long
+  const l = list(true);
+  l.rows[4].side = { dir: 'short', label: '偏空' }; l.rows[4].infoAt = iso(Date.now() - 36e5);
+  l.rows[4].info = info({ net: -1.6e6, gross: 4.6e6, otherNotional: 3.1e6, top: { coin: 'xyz:ANT', long: false, value: 3.1e6, entry: 1, hedgedPct: 0 } });
+  await fake(page, { 'list.json': l, 'alerts.json': alerts() });
+  await page.goto('/');
+  const row = page.locator('#board > li').nth(4);
+  await expect(row).toContainText('淨空');
+  await expect(row).not.toContainText('偏空');
+  await expect(row).toContainText('主市場最大倉 做多 BTC');
+  await expect(row).toContainText('其他市場另有 $310萬，沒有列在這裡');
+  await expect(row).toContainText('主市場離強平');
+  await row.getByRole('button').click();
+  await expect(row.locator('.detail')).toContainText('他最大的一筆是做空 xyz:ANT $310萬');
+  await expect(row.locator('.detail')).toContainText('目前倉位（只有主市場）');
+  // an account with nothing elsewhere is not given the qualifier
+  await expect(page.locator('#board > li').first()).not.toContainText('主市場');
+});
+
+test('after the switch: a side that was not read this hour carries its own time', async ({ page }) => {
+  const l = list(true);
+  l.rows.forEach((/** @type {any} */ r, /** @type {number} */ i) => { r.infoAt = iso(Date.now() - (i < 6 ? 0.9 : 20) * 36e5); });
+  await fake(page, { 'list.json': l, 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li').first()).toContainText('偏多');
+  await expect(page.locator('#board')).not.toContainText('讀）');
+  await page.locator('#ranking-title').click();
+  await expect(page.locator('#all > li').nth(0)).not.toContainText('讀）');
+  await expect(page.locator('#all > li').nth(6)).toContainText(/偏多（.+ 讀）/);
+  await expect(page.locator('#board-note')).toContainText('不是這一小時讀的會寫出時間');
+});
+
+test('risk line: when alerts.json stops being readable, an earlier "nothing new" does not stay', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#status')).toContainText('讀到');
+  delete world.live['alerts.json'];     // the server answers 404
+  await page.getByRole('button', { name: '重新整理' }).click();
+  await expect(page.locator('#risk')).toHaveText(NO);
+  await expect(page.locator('#board > li')).toHaveCount(6);
+});
+
+test('with no accounts kept on this phone, the line about risk and the list are still read', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(false), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  await page.locator('#pool-title').click();
+  for (let i = 0; i < 6; i++) await page.locator('#accounts button').first().click();
+  await expect(page.locator('#accounts > li')).toHaveCount(0);
+  world.live['alerts.json'] = alerts({ status: 'incomplete', line: { code: 'incomplete', text: NO } });
+  await page.getByRole('button', { name: '重新整理' }).click();
+  await expect(page.locator('#risk')).toHaveText(NO);
+  world.live['list.json'] = list(true);
+  await page.reload();
+  await expect(page.locator('#risk')).toHaveText(NO);
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  expect(await ids(page)).toEqual(HELD);
+});
+
+test('the page of the release before this one works with this script: the cache can pair them', async ({ page }) => {
+  const old = execFileSync('git', ['show', 'aa61226:index.html'], { encoding: 'utf8' });
+  expect(old).not.toContain('id="risk"');
+  await page.route((url) => url.pathname === '/' || url.pathname === '/index.html', (route) => route.fulfill({ contentType: 'text/html', body: old }));
+  await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  await expect(page.locator('#pool-title')).toHaveText('我的觀察');
+  await page.reload();
+  await expect(page.locator('#board > li')).toHaveCount(6);
 });
 
 test('the same six in the same order on the homepage, in list.json and on the backtest page', async ({ page }) => {

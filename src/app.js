@@ -117,6 +117,9 @@ function detail(r, positions) {
 /** A row of the list under test. Place, side and warnings come from list.json; the positions are read here. @param {import('./live.js').Row} row */
 function listRow(row) {
   const address = row.a;
+  // The side counts every market; the positions read here are the main market's only. Say so, and never call a position the biggest when it is not.
+  const other = row.info?.otherNotional ?? 0, top = row.info?.top ?? null, away = !!top && top.coin.includes(':');
+  const late = readLate(row);
   const positions = state.snapshots[address]?.positions ?? [];
   const main = positions[0];
   const liq = nearestLiq(positions);
@@ -132,22 +135,24 @@ function listRow(row) {
     h('span', {},
       h('span', { className: 'name' }, `第 ${row.place} 名　${row.name}`, act ? h('span', { className: 'act' }, act) : null),
       read && !current ? h('span', { className: 'sub down' }, '讀不到最新倉位，以下是舊的') : null,
-      h('span', { className: 'sub' }, h('span', { className: row.side.dir === 'long' ? 'up' : row.side.dir === 'short' ? 'down' : '' }, row.side.label),
-        main ? '　最大倉 ' : '', main ? side(main) : null, main ? ` ${main.coin} ${money(main.value)}${positions.length > 1 ? ` +${positions.length - 1}` : ''}` : ''),
+      h('span', { className: 'sub' }, h('span', { className: row.side.dir === 'long' ? 'up' : row.side.dir === 'short' ? 'down' : '' }, labelOf(row, main)), late,
+        main ? (other > 0 ? '　主市場最大倉 ' : '　最大倉 ') : '', main ? side(main) : null, main ? ` ${main.coin} ${money(main.value)}${positions.length > 1 ? ` +${positions.length - 1}` : ''}` : ''),
+      other > 0 ? h('span', { className: 'sub' }, `其他市場另有 ${money(other)}，沒有列在這裡`) : null,
       notes.length ? h('span', { className: 'sub warn' }, notes.slice(0, 2).map((n) => n.tag).join('・')) : null),
     h('span', { className: 'right' },
       h('span', { className: 'sub' }, row.lev === null ? '槓桿不明' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}`),
-      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `離強平 ${pct(liq)}`)),
+      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, other > 0 ? `主市場離強平 ${pct(liq)}` : `離強平 ${pct(liq)}`)),
   ));
   if (open === address) li.append(h('div', { className: 'detail' },
     h('h3', {}, '他怎麼交易'),
-    h('p', {}, row.lev === null ? '這一小時讀不到他的倉位。' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}・${row.turn === null ? '換手還沒有足夠的紀錄' : `最近 ${row.turnDays ?? ''} 天平均每天換手約淨值的 ${row.turn.toFixed(1)} 倍`}`),
+    h('p', {}, row.lev === null ? '槓桿算不出來：這一小時讀不到他的倉位，或他的淨值太久沒讀到。' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}・${row.turn === null ? '換手還沒有足夠的紀錄' : `最近 ${row.turnDays ?? ''} 天平均每天換手約淨值的 ${row.turn.toFixed(1)} 倍`}`),
     h('p', { className: 'sub note' }, '只算 12 檔追蹤的幣；槓桿超過 3 倍以 3 倍計，換手是成交造成的倉位變動。這是習慣，不是成績。'),
     ...(notes.length ? [h('h3', {}, '跟單前要知道'), ...notes.map((n) => h('p', {}, n.line))] : []),
     row.info ? null : h('p', { className: 'sub note' }, '這個帳戶的細節還沒讀到，所以沒有警示可以顯示，不代表沒有問題。'),
     row.info && unread(row.info) ? h('p', { className: 'sub note' }, `${unread(row.info)}沒檢查到的項目不會出現警示，不代表沒有問題。`) : null,
     row.infoAt ? h('p', { className: 'sub note' }, `方向與警示讀於 ${clock(Date.parse(row.infoAt))}。`) : null,
-    h('h3', {}, '目前倉位'),
+    h('h3', {}, other > 0 ? '目前倉位（只有主市場）' : '目前倉位'),
+    other > 0 ? h('p', { className: 'sub note' }, `其他市場另有 ${money(other)} 的倉位${away && top ? `，他最大的一筆是${top.long ? '做多' : '做空'} ${top.coin} ${money(top.value)}` : ''}${row.infoAt ? `（${clock(Date.parse(row.infoAt))} 讀）` : ''}。上面的方向已經算進去；下面的即時倉位和離強平只含主市場。`) : null,
     ...(positions.length ? positions.slice(0, 5).map((p) => h('p', {}, side(p),
       ` ${p.coin} ${money(p.value)}・${p.leverage} 倍・`,
       h('span', { className: p.upnl >= 0 ? 'up' : 'down' }, `${p.upnl >= 0 ? '浮盈' : '浮虧'} ${money(Math.abs(p.upnl))}`),
@@ -156,14 +161,28 @@ function listRow(row) {
   return li;
 }
 
+/** A side read well before the list's data time carries its own time: it is not this hour's. @param {import('./live.js').Row} row */
+function readLate(row) {
+  const at = row.infoAt ? Date.parse(row.infoAt) : NaN, data = live.list ? Date.parse(live.list.dataTime) : NaN;
+  return row.side.dir !== 'unknown' && data - at > 2 * 36e5 ? `（${clock(at)} 讀）` : '';
+}
+/**
+ * The word for the side. When the biggest position on screen points the other way from the net, the word says the net is meant.
+ * @param {import('./live.js').Row} row @param {{size:number}|undefined} main
+ */
+function labelOf(row, main) {
+  const d = row.side.dir;
+  return main && (d === 'long' || d === 'short') && (main.size > 0) !== (d === 'long') ? (d === 'long' ? '淨多' : '淨空') : row.side.label;
+}
+
 /** Everything that differs once the page shows the list under test. @param {import('./live.js').Row[]} rows @param {import('./live.js').List} list */
 function renderList(rows, list) {
   const count = (/** @type {string} */ d) => rows.filter((r) => r.side.dir === d).length;
   $('summary').textContent = `測試中的名單 ${rows.length} 人：偏多 ${count('long')}・偏空 ${count('short')}・已對沖或空倉 ${count('flat')}${count('unknown') ? `・方向不明 ${count('unknown')}` : ''}　${list.pool}/${list.total} 可評分`;
   $('board').replaceChildren(...rows.map(listRow));
-  $('board-note').textContent = `測試中的名單，${clock(Date.parse(list.at))} 由固定規則選出；方向是多空和現貨相抵後的淨方向，資料時間 ${clock(Date.parse(list.dataTime))}。目前沒有證據顯示這份名單能贏過隨機選人。`;
+  $('board-note').textContent = `測試中的名單，${clock(Date.parse(list.at))} 由固定規則選出；方向是所有市場的多空和現貨相抵後的淨方向，資料時間 ${clock(Date.parse(list.dataTime))}。名單內 6 人的方向每小時重讀；其餘的在倉位有變或滿一天時重讀，不是這一小時讀的會寫出時間。目前沒有證據顯示這份名單能贏過隨機選人。`;
   $('ranking-title').textContent = '測試中的名單（到第 30 名）';
-  $('all').replaceChildren(...list.rows.map((r) => h('li', {}, h('span', {}, `第 ${r.place} 名　${r.name}${r.held ? '（名單內）' : ''}`), h('span', { className: 'sub' }, r.side.label))));
+  $('all').replaceChildren(...list.rows.map((r) => h('li', {}, h('span', {}, `第 ${r.place} 名　${r.name}${r.held ? '（名單內）' : ''}`), h('span', { className: 'sub' }, `${r.side.label}${readLate(r)}`))));
   $('pool-title').textContent = '我的觀察';
   $('list-date').textContent = '你自己加的帳戶放在這裡，只顯示倉位，不排名。';
   $('accounts').replaceChildren(...state.added.map((p) => {
@@ -175,9 +194,25 @@ function renderList(rows, list) {
   $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。名次來自前 14 天，排在前面可能只是運氣。不是投資建議。';
 }
 
+/**
+ * The cache can pair this script with the page of the release before it, which has no line about risk and fewer ids.
+ * Give that page what this script needs, so it works whichever copy arrives.
+ */
+function adopt() {
+  if (document.getElementById('risk')) return;
+  const risk = Object.assign(document.createElement('a'), { id: 'risk', className: 'risk', hidden: true });
+  risk.setAttribute('href', './backtest/#sug');
+  $('summary').before(risk);
+  /** @param {string} id @param {Element|null|undefined} el */
+  const name = (id, el) => { if (el && !document.getElementById(id)) el.id = id; };
+  name('board-note', $('ranking').previousElementSibling);
+  name('ranking-title', document.querySelector('#ranking > summary'));
+  name('pool-title', document.querySelector('#pool > summary'));
+  name('foot', document.querySelector('footer p'));
+}
+
 function render() {
-  // An old copy of the page with this newer script (the cache can pair them once): load the page again instead of failing.
-  if (!document.getElementById('risk')) { if (!sessionStorage.getItem('reloaded')) { sessionStorage.setItem('reloaded', '1'); location.reload(); } return; }
+  adopt();
   const focused = document.activeElement?.id;
   const rows = heldRows(live.list);
   const line = live.tried || live.alerts ? riskLine(live.alerts, Date.now()) : null;
@@ -244,13 +279,15 @@ function whyUnranked(address) {
 const sameEdits = (a, b) => JSON.stringify([a.added, a.removed]) === JSON.stringify([b.added, b.removed]);
 
 async function update() {
-  if (busy || state.pool.length === 0) return;
+  if (busy) return;
   busy = true;
   render();
+  // The line about risk and the list do not depend on the accounts kept on this phone: they are read even when there are none.
   live = await fetchLive(live);
   saveLive(live);
-  render();     // the line about risk must not wait for the exchange, which is slowest exactly when it matters
   const watch = heldRows(live.list)?.map((r) => r.a) ?? null;
+  if (state.pool.length === 0 && !watch) { busy = false; render(); return; }
+  render();     // the line about risk must not wait for the exchange, which is slowest exactly when it matters
   const started = state;
   // The pool may be edited while the request runs, here or in another tab.
   let edited = false;
