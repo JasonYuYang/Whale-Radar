@@ -1,10 +1,14 @@
 import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeRisk, computeStats, findHedges, money, nearestLiq } from './core.js';
 import { KEY, elsewhereOf, isCurrent, load, refresh, save, withPool } from './radar.js';
+import { LIVE_KEY, fetchLive, heldRows, loadLive, riskLine, saveLive } from './live.js';
+import { warnings } from './notes.js';
 
 /** @typedef {import('./core.js').Position} Position */
 
 const EVERY = 60_000;
 let state = load();
+// The list under test and the line about risk, from the hourly files. Until the list is ready the page ranks as before.
+let live = loadLive();
 /** @type {string|null} */
 let open = null;
 /** @type {string|null} */
@@ -28,7 +32,7 @@ const clock = (t) => {
   return day + d.toLocaleTimeString('zh-TW', { hour: 'numeric', minute: '2-digit' });
 };
 /** @param {string} address */
-const nameOf = (address) => state.pool.find((p) => p.address === address)?.name ?? address.slice(0, 6);
+const nameOf = (address) => (heldRows(live.list) ? live.list?.rows.find((r) => r.a === address)?.name ?? state.added.find((p) => p.address === address)?.name : state.pool.find((p) => p.address === address)?.name) ?? address.slice(0, 6);
 /** @param {number|null} v */
 const pct = (v) => (v === null ? '無' : `${v.toFixed(1)}%`);
 
@@ -110,8 +114,72 @@ function detail(r, positions) {
     h('p', { className: 'sub' }, r.address));
 }
 
+/** A row of the list under test. Place, side and warnings come from list.json; the positions are read here. @param {import('./live.js').Row} row */
+function listRow(row) {
+  const address = row.a;
+  const positions = state.snapshots[address]?.positions ?? [];
+  const main = positions[0];
+  const liq = nearestLiq(positions);
+  const read = address in state.snapshots;
+  const current = isCurrent(state, address, Date.now());
+  const act = state.events.find((e) => e.address === address)?.text;
+  const notes = warnings(row.info);
+  const li = h('li');
+  li.append(h('button', {
+    className: 'row list', type: 'button', id: `row-${address}`, ariaExpanded: String(open === address),
+    onclick: () => { open = open === address ? null : address; render(); },
+  },
+    h('span', {},
+      h('span', { className: 'name' }, `第 ${row.place} 名　${row.name}`, act ? h('span', { className: 'act' }, act) : null),
+      read && !current ? h('span', { className: 'sub down' }, '讀不到最新倉位，以下是舊的') : null,
+      h('span', { className: 'sub' }, h('span', { className: row.side.dir === 'long' ? 'up' : row.side.dir === 'short' ? 'down' : '' }, row.side.label),
+        main ? '　最大倉 ' : '', main ? side(main) : null, main ? ` ${main.coin} ${money(main.value)}${positions.length > 1 ? ` +${positions.length - 1}` : ''}` : ''),
+      notes.length ? h('span', { className: 'sub warn' }, notes.slice(0, 2).map((n) => n.tag).join('・')) : null),
+    h('span', { className: 'right' },
+      h('span', { className: 'sub' }, row.lev === null ? '槓桿不明' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}`),
+      h('span', { className: `sub ${liq !== null && liq < 10 ? 'down' : ''}` }, `離強平 ${pct(liq)}`)),
+  ));
+  if (open === address) li.append(h('div', { className: 'detail' },
+    h('h3', {}, '他怎麼交易'),
+    h('p', {}, row.lev === null ? '這一小時讀不到他的倉位。' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}・${row.turn === null ? '換手不明' : `每天換手約淨值的 ${row.turn.toFixed(1)} 倍`}`),
+    h('p', { className: 'sub note' }, '只算 12 檔追蹤的幣，槓桿超過 3 倍以 3 倍計。這是習慣，不是成績。'),
+    ...(notes.length ? [h('h3', {}, '跟單前要知道'), ...notes.map((n) => h('p', {}, n.line))] : []),
+    row.info ? null : h('p', { className: 'sub note' }, '這個帳戶的細節還沒讀到，所以沒有警示可以顯示，不代表沒有問題。'),
+    h('h3', {}, '目前倉位'),
+    ...(positions.length ? positions.slice(0, 5).map((p) => h('p', {}, side(p),
+      ` ${p.coin} ${money(p.value)}・${p.leverage} 倍・`,
+      h('span', { className: p.upnl >= 0 ? 'up' : 'down' }, `${p.upnl >= 0 ? '浮盈' : '浮虧'} ${money(Math.abs(p.upnl))}`),
+      `・離強平 ${pct(p.liqPct)}`)) : [h('p', {}, read ? '空倉' : '還沒讀到')]),
+    h('p', { className: 'sub' }, address)));
+  return li;
+}
+
+/** Everything that differs once the page shows the list under test. @param {import('./live.js').Row[]} rows @param {import('./live.js').List} list */
+function renderList(rows, list) {
+  const count = (/** @type {string} */ d) => rows.filter((r) => r.side.dir === d).length;
+  $('summary').textContent = `測試中的名單 ${rows.length} 人：偏多 ${count('long')}・偏空 ${count('short')}・已對沖或空倉 ${count('flat')}${count('unknown') ? `・方向不明 ${count('unknown')}` : ''}　${list.pool}/${list.total} 可評分`;
+  $('board').replaceChildren(...rows.map(listRow));
+  $('board-note').textContent = `測試中的名單，${clock(Date.parse(list.at))} 由固定規則選出；方向是多空和現貨相抵後的淨方向，資料時間 ${clock(Date.parse(list.dataTime))}。目前沒有證據顯示這份名單能贏過隨機選人。`;
+  $('ranking-title').textContent = '測試中的名單（到第 30 名）';
+  $('all').replaceChildren(...list.rows.map((r) => h('li', {}, h('span', {}, `第 ${r.place} 名　${r.name}${r.held ? '（名單內）' : ''}`), h('span', { className: 'sub' }, r.side.label))));
+  $('pool-title').textContent = '我的觀察';
+  $('list-date').textContent = '你自己加的帳戶放在這裡，只顯示倉位，不排名。';
+  $('accounts').replaceChildren(...state.added.map((p) => {
+    const ps = state.snapshots[p.address]?.positions, main = ps?.[0];
+    return h('li', {},
+      h('span', {}, p.name, h('span', { className: 'sub' }, !ps ? '還沒讀到' : main ? `${main.size > 0 ? '做多' : '做空'} ${main.coin} ${money(main.value)}${ps.length > 1 ? ` +${ps.length - 1}` : ''}` : '空倉')),
+      h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => remove(p.address) }, '移除'));
+  }));
+  $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。名次來自前 14 天，排在前面可能只是運氣。不是投資建議。';
+}
+
 function render() {
   const focused = document.activeElement?.id;
+  const rows = heldRows(live.list);
+  const line = live.tried || live.alerts ? riskLine(live.alerts, Date.now()) : null;
+  $('risk').hidden = !line;
+  $('risk').textContent = line ? line.text : '';
+  $('risk').className = line ? `risk ${line.code}` : 'risk';
   const stale = state.updatedAt > 0 && Date.now() - state.updatedAt > 5 * EVERY;
   $('status').textContent = busy ? '更新中…'
     : state.updatedAt ? `${clock(state.updatedAt)} 讀到${stale ? '（過期）' : ''}` : '還沒有資料';
@@ -119,22 +187,31 @@ function render() {
 
   const notices = [
     error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
-    state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
-    state.scoredAt && Date.now() - state.scoredAt > DAY + 5 * EVERY && `分數是 ${clock(state.scoredAt)} 算的，還沒能更新。`,
-    state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,
+    !rows && state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
+    !rows && state.scoredAt && Date.now() - state.scoredAt > DAY + 5 * EVERY && `分數是 ${clock(state.scoredAt)} 算的，還沒能更新。`,
+    !rows && state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,
   ].filter(Boolean);
   $('notice').hidden = notices.length === 0;
   $('notice').textContent = notices.join(' ');
+
+  const events = state.events.slice(0, 20);
+  $('events-section').hidden = events.length === 0;
+  $('events').replaceChildren(...events.map((e) => h('li', {}, h('span', {}, `${nameOf(e.address)}　${e.text}`), h('span', { className: 'sub' }, clock(e.t)))));
+  if (rows && live.list) {
+    renderList(rows, live.list);
+    if (focused?.startsWith('row-')) document.getElementById(focused)?.focus();
+    return;
+  }
+  $('board-note').textContent = '回測用的是另一份名單，成績不代表上面這 6 人。';
+  $('ranking-title').textContent = '完整排名';
+  $('pool-title').textContent = '帳戶池';
+  $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。分數來自最近約 30 天，排第一可能只是運氣。不是投資建議。';
 
   const mains = state.board.flatMap((a) => state.snapshots[a]?.positions.slice(0, 1) ?? []);
   $('summary').textContent = state.updatedAt
     ? `前 ${state.board.length} 名：多 ${mains.filter((p) => p.size > 0).length}・空 ${mains.filter((p) => p.size < 0).length}　有效帳戶 ${state.ranked.length}/${state.pool.length}`
     : '';
   $('board').replaceChildren(...state.board.map(boardRow));
-
-  const events = state.events.slice(0, 20);
-  $('events-section').hidden = events.length === 0;
-  $('events').replaceChildren(...events.map((e) => h('li', {}, h('span', {}, `${nameOf(e.address)}　${e.text}`), h('span', { className: 'sub' }, clock(e.t)))));
 
   $('all').replaceChildren(
     ...state.ranked.map((r) => h('li', {}, h('span', {}, `${r.rank}　${nameOf(r.address)}`), h('span', {}, r.score.toFixed(1)))),
@@ -164,11 +241,14 @@ async function update() {
   if (busy || state.pool.length === 0) return;
   busy = true;
   render();
+  live = await fetchLive(live);
+  saveLive(live);
+  const watch = heldRows(live.list)?.map((r) => r.a) ?? null;
   const started = state;
   // The pool may be edited while the request runs, here or in another tab.
   let edited = false;
   try {
-    const next = await refresh(started);
+    const next = await refresh(started, Date.now(), watch);
     edited = !sameEdits(state, started);
     state = edited ? withPool(next, { added: state.added, removed: state.removed }) : next;
     error = null;
@@ -204,7 +284,7 @@ $('add').onsubmit = (e) => {
   const form = /** @type {HTMLFormElement} */ (e.target);
   const data = new FormData(form);
   const address = String(data.get('address')).trim().toLowerCase();
-  if (state.pool.some((p) => p.address === address)) return;
+  if ((heldRows(live.list) ? state.added : state.pool).some((p) => p.address === address)) return;
   edit({
     added: [...state.added, { address, name: String(data.get('name')).trim() || address.slice(0, 6) }],
     removed: state.removed.filter((a) => a !== address),
@@ -212,7 +292,7 @@ $('add').onsubmit = (e) => {
   form.reset();
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
-window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); render(); } });
+window.addEventListener('storage', (e) => { if (e.key === KEY) { state = load(); render(); } if (e.key === LIVE_KEY) { live = { ...loadLive(), tried: live.tried }; render(); } });
 setInterval(() => { if (!document.hidden) update(); }, EVERY);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 

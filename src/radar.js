@@ -41,6 +41,7 @@ export const KEY = 'whale-radar-v2';
  * @property {Event[]} events
  * @property {string[]} failed addresses whose positions did not load last time
  * @property {number} updatedAt
+ * @property {boolean} [watching] the board comes from list.json: positions are read here, nothing is ranked here
  */
 
 /** @returns {State} */
@@ -98,7 +99,8 @@ async function syncList(s, now) {
 
 /** Everything needed to describe this account is recent. @param {State} s @param {string} address @param {number} now */
 export function isCurrent(s, address, now) {
-  return now - (s.history[address]?.t ?? 0) < FRESH && !s.failed.includes(address) && address in s.snapshots;
+  const read = s.watching ? s.snapshots[address]?.t ?? 0 : s.history[address]?.t ?? 0;
+  return now - read < FRESH && !s.failed.includes(address) && address in s.snapshots;
 }
 
 /** Hedge data, or null when it is missing or old. @param {State} s @param {string} address @param {number} now */
@@ -107,12 +109,18 @@ export function elsewhereOf(s, address, now) {
   return e && now - e.t < HOUR ? e.elsewhere : null;
 }
 
-/** @param {State} prev @param {number} now @returns {Promise<State>} */
-export async function refresh(prev, now = Date.now()) {
-  const s = await syncList(structuredClone(prev), now);
-  const addresses = s.pool.map((p) => p.address);
+/**
+ * `watch` is the list under test (six addresses, from list.json). With it nothing is ranked on the phone: only the positions of
+ * those six and of the accounts the user added are read. Without it the page works as before the switch.
+ * @param {State} prev @param {number} now @param {string[]|null} [watch] @returns {Promise<State>}
+ */
+export async function refresh(prev, now = Date.now(), watch = null) {
+  const s = watch ? structuredClone(prev) : await syncList(structuredClone(prev), now);
+  if (!!s.watching !== !!watch) { s.events = []; s.rankedAt = 0; s.tryingSince = 0; }   // the six on screen changed all at once: that is not news about them
+  s.watching = !!watch;
+  const addresses = watch ? [...watch, ...s.added.map((a) => a.address).filter((a) => !watch.includes(a))] : s.pool.map((p) => p.address);
 
-  const stale = addresses.filter((a) => now - (s.history[a]?.t ?? 0) >= HOUR);
+  const stale = watch ? [] : addresses.filter((a) => now - (s.history[a]?.t ?? 0) >= HOUR);
   const histories = await settle(stale, async (user) => {
     const raw = await info({ type: 'portfolio', user });
     return { t: now, week: parsePortfolio(raw, 'week'), month: parsePortfolio(raw, 'month') };
@@ -138,7 +146,7 @@ export async function refresh(prev, now = Date.now()) {
   });
   if (s.failed.length === addresses.length) throw new Error('連不上 Hyperliquid');
 
-  if (now - s.rankedAt >= DAY) rank(s, addresses, events, now);
+  if (watch) s.board = watch; else if (now - s.rankedAt >= DAY) rank(s, addresses, events, now);
 
   const due = s.board.filter((a) => now - (s.extras[a]?.t ?? 0) >= RETRY);
   await settle(due, async (user) => {

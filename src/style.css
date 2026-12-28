@@ -58,3 +58,11 @@ form { display: grid; gap: 10px; padding-bottom: 12px; }
 label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
 input { font: inherit; font-size: 16px; color: var(--text); background: var(--fill); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
 footer { margin-top: 24px; }
+.risk { display: block; margin: 4px 0 10px; padding: 12px; border-radius: 8px; background: var(--fill); color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.risk.risk { }
+.risk.incomplete, .risk.risk:not(.none):not(.incomplete) { border-left: 4px solid var(--down); }
+.risk.none { font-weight: 400; }
+.risk::after { content: " ›"; color: var(--muted); }
+.row.list { grid-template-columns: minmax(0, 1fr) 96px; }
+.warn { color: var(--down); }
+.detail h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 0; }

@@ -50,13 +50,13 @@ function build(M, asof, quick) {
     const back = first && (D.move >= 0 || (D.high > -.03 && asof - 1 - lastHit.i >= 6)), v = E.vol(M, k, asof), cap = Math.min(.05, .02 / v);
     let level, act, why, drop;
     const undo = '這些大戶回補原來的倉位';
-    if (first && !back) { level = 'risk'; act = '暫停加碼，先檢查保證金；不要因為急跌就抄底'; drop = '價格回到 24 小時前的水準'; why = `${coin} 已從 24 小時高點跌 ${(-D.high * 100).toFixed(1)}%，波動放大時，強制平倉的風險先升高；過去的抄底紀錄還不能證明會賺`; }
+    if (first && !back) { level = 'risk'; act = '預期波動變大，方向不明；檢查保證金'; drop = '價格回到 24 小時前的水準'; why = `${coin} 已從 24 小時高點跌 ${(-D.high * 100).toFixed(1)}%，波動放大時，強制平倉的風險先升高；過去的抄底紀錄還不能證明會賺`; }
     else if (ok.length && !clash) { level = 'trade'; act = `可以進入人工複核：做${side(okDir[0])}`; drop = undo; why = `「${NAME[ok[0]]}」通過樣本數、天數與成本門檻，方向也沒有互相矛盾；仍需新資料驗證`; }
     else if (ok.length) { level = 'review'; act = '訊號互相矛盾，不開倉'; drop = undo; why = `「${NAME[ok[0]]}」雖然通過門檻，但其他大戶或訊號方向相反`; }
     else if (closing) { const ln = cuts.filter(s => s.a > 0).length, sh = cuts.length - ln, x = ln === sh ? '' : ln > sh ? '多' : '空'; level = 'review'; drop = undo; act = x ? `手上有${x}單的人，重新檢查持有理由；不要因此反向開倉` : '重新檢查持有理由；不要因此開倉'; why = `大戶以減倉為主（多單 ${ln} 筆、空單 ${sh} 筆），可能是看法改變，也可能只是停利或調整資金`; }
     else if (whales.length || h) { level = 'watch'; act = '列入研究清單，不開倉'; drop = undo; why = split ? '集體訊號與大戶票數方向相反，沒有清楚訊號' : lean ? `大戶動作整體偏${side(lean)}，但同類訊號過去沒有通過門檻` : '大戶動作方向互相矛盾，沒有清楚訊號'; }
     else if (c && !first) { level = major === c.dir ? 'review' : 'watch'; drop = '多空人數回到平常範圍'; act = major === c.dir ? `手上有${odd}單的人，檢查是否和多數人押同一邊` : '留意持倉人數正在改變，不需要動作'; why = major === c.dir ? `追蹤帳戶${crowdText}；反轉時，同方向的人可能同時出場` : `追蹤帳戶${crowdText}，還稱不上擁擠`; }
-    else { level = 'watch'; act = '急跌後已回升，解除暫停；仍要確認保證金足夠'; drop = '再次急跌時會重新警示'; why = `${coin} 過去 24 小時曾急跌，現在${D.move >= 0 ? `比 24 小時前高 ${(D.move * 100).toFixed(1)}%` : `離高點只差 ${(-D.high * 100).toFixed(1)}%`}`; }
+    else { level = 'watch'; act = '急跌後已回升；仍要確認保證金足夠'; drop = '再次急跌時會重新警示'; why = `${coin} 過去 24 小時曾急跌，現在${D.move >= 0 ? `比 24 小時前高 ${(D.move * 100).toFixed(1)}%` : `離高點只差 ${(-D.high * 100).toFixed(1)}%`}`; }
     const lastI = Math.max(...S.map(s => s.i), lastHit ? lastHit.i : 0), card = { coin, k, level, act, why };
     if (!quick) {
       const agree = [vote.size ? `${vote.size} 個大戶各算一票：${up} 個動作偏多、${dn} 個偏空` : '', h ? `集體方向偏${side(h.dir)}` : '', c ? crowdText : ''].filter(Boolean), note = split ? '集體訊號和大戶票數相反，互相抵消。' : lean && c ? (lean === c.dir ? '新動作和持倉變化同方向。' : '新動作和持倉變化方向相反，證據互相抵消。') : up && dn ? '方向分歧，要打折看待。' : vote.size === 1 ? '只有一個帳戶，可能是個別原因。' : '';
@@ -99,6 +99,15 @@ export function book(M, res, to) {
   const at = i => { let L = res.log[0]; for (const x of res.log) if (x.i <= i) L = x; const w = M.d.coins.map(() => 0), n = M.d.coins.map(() => [0, 0]); for (const j of L.held) for (let k = 0; k < M.K; k++) { const x = M.W[(j * M.T + i) * M.K + k]; w[k] += x / L.held.length; if (Math.abs(x) > .01) n[k][x > 0 ? 0 : 1]++; } return { w, n }; };
   const i = Math.min(to, M.T) - 1, a = at(i), b = res.rets.length > 30 ? at(i - 24) : null, sum = f => a.w.reduce((s, x) => s + f(x), 0);
   return { at: when(M, i + 1), net: sum(x => x), gross: sum(Math.abs), rows: M.d.coins.map((coin, k) => ({ coin, w: a.w[k], was: b ? b.w[k] : null, long: a.n[k][0], short: a.n[k][1] })).filter(x => Math.abs(x.w) >= .005).sort((x, y) => Math.abs(y.w) - Math.abs(x.w)) };
+}
+// How the list's net side moved since 24 hours before, split in two: what the same accounts did to their own books, and what changing members did.
+// For the detail page only. The six flip together often enough that as a headline it would be noise.
+export function tilt(M, res, to) {
+  const i = Math.min(to, M.T) - 1, p = i - 24; if (!res.log.length || p < res.log[0].i) return null;
+  const at = x => { let L = res.log[0]; for (const y of res.log) if (y.i <= x) L = y; return L.held; };
+  const net = (held, x) => held.reduce((s, j) => { let n = 0; for (let k = 0; k < M.K; k++) n += M.W[(j * M.T + x) * M.K + k]; return s + n / held.length; }, 0);
+  const a = at(p), b = at(i), was = net(a, p), mid = net(a, i), now = net(b, i);
+  return { was, now, own: mid - was, swap: now - mid, changed: a.filter(j => !b.includes(j)).length };
 }
 // why each account is in the copy list at the last ranking
 export function roster(M, res, look, every) {

@@ -119,8 +119,10 @@ test('transfers: in, out, and self moves', () => {
 });
 
 test('hedge: opposite spot or sub-account only', () => {
-  const spot = { balances: [{ coin: 'UBTC', total: '30' }, { coin: 'HYPE', total: '50' }] };
+  const spot = { balances: [{ coin: 'UBTC', total: '60' }, { coin: 'HYPE', total: '50' }] };
   assert.deepEqual(core.findHedges([pos('BTC', -100), pos('HYPE', 100)], core.holdingsElsewhere(spot, null)), ['BTC']);
+  // under half offset is still a directional bet: the same 50% line as the widget
+  assert.deepEqual(core.findHedges([pos('BTC', -100)], core.holdingsElsewhere({ balances: [{ coin: 'UBTC', total: '40' }] }, null)), []);
   const subs = [{ clearinghouseState: { assetPositions: [{ position: { coin: 'HYPE', szi: '-80', positionValue: '80', liquidationPx: null, unrealizedPnl: '0', leverage: { value: 1 } } }] } }];
   assert.deepEqual(core.findHedges([pos('HYPE', 100)], core.holdingsElsewhere({ balances: [] }, subs)), ['HYPE']);
 });

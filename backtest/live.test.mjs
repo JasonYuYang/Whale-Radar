@@ -118,7 +118,7 @@ assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale 
 // the list published right at a selection hour is the one the rule holds from then on, as seen an hour or a day later
 { const sel = T + 1 + (((rule.from - T - 1) % 24) + 24) % 24, Ms = E.extend(M, [one.seam, ...one.hours.slice(0, sel - T)]), at = L.listNow(Ms, E, rule), later = E.run(Mx, { from: rule.from, to: Mx.T }).log.find(x => x.i === sel);
   assert.equal(Ms.T, sel); assert.equal(at.selectedAt, d.h0 + sel); assert(later, 'the longer run selects at the same hour');
-  assert.deepEqual(at.rows.filter(x => x.held).map(x => x.a), later.held.map(j => Mx.d.accounts[Mx.d.keep[j]])); }
+  assert.deepEqual(at.rows.filter(x => x.held).map(x => x.a).sort(), later.held.map(j => Mx.d.accounts[Mx.d.keep[j]]).sort()); assert.deepEqual(at.rows.filter(x => x.held).map(x => x.place), at.rows.filter(x => x.held).map(x => x.place).sort((a, b) => a - b), 'listed by place'); }
 const list = L.listNow(Mx, E, rule); assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));

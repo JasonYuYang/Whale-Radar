@@ -1,0 +1,176 @@
+// The homepage once it reads the list under test and the line about risk from the hourly files.
+// The list here is made by the same function that writes list.json, from the data in this repository.
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import * as E from '../backtest/engine.js';
+import { listNow } from '../backtest/live.js';
+import { LIVE_URL } from '../src/live.js';
+import { POOL_URL } from '../src/pool.js';
+
+const NO = '資料不完整，無法判斷風險';
+const QUIET = '今天沒有新的風險警示';
+const read = (/** @type {string} */ f) => JSON.parse(fs.readFileSync(new URL(`../backtest/${f}`, import.meta.url), 'utf8'));
+const data = read('data.json'), rule = read('rule.json');
+const M = E.load(data, new Uint8Array(zlib.gunzipSync(Buffer.from(read('weights.json').gz, 'base64'))));
+/** @type {{at:string, pool:number, total:number, selectedAt:number, rows:{a:string, place:number, held:boolean, lev:number|null, turn:number|null}[]}} */
+const made = listNow(M, E, rule);
+const iso = (/** @type {number} */ t) => `${new Date(t).toISOString().slice(0, 16)}Z`;
+
+/** @param {object} [more] @returns {any} */
+const info = (more) => ({
+  equity: 1e6, allTimePnl: 5e5, net: 3e6, gross: 3e6, upnlPct: 2, top: { coin: 'BTC', long: true, value: 3e6, entry: 1, hedgedPct: 0 },
+  otherNotional: 0, stops: 0, trips: 30, unpaired: 0, gaps: 0, winRate: 50, profitFactor: 1, holdHours: 5, worstPct: -1, adds: 0, addsLosing: 0,
+  liquidations: 0, coins: ['BTC'], longShare: 50, fillsFrom: 0, fillsCapped: false, unread: [], sameAs: null, ranks: [], ...more,
+});
+// Row 1 is long, row 2 is short overall although its biggest position is long, row 3 is hedged with a warning, row 4 was not read.
+const SIDES = [{ dir: 'long', label: '偏多' }, { dir: 'short', label: '淨空' }, { dir: 'flat', label: '已對沖' }, { dir: 'unknown', label: '方向不明' }, { dir: 'long', label: '偏多' }, { dir: 'short', label: '偏空' }];
+const INFO = [info(), info({ net: -1e6 }), info({ top: { coin: 'ETH', long: false, value: 3e6, entry: 1, hedgedPct: 80 }, liquidations: 2 }), null, info(), info({ net: -3e6, top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 0 } })];
+/** @param {boolean} ready */
+const list = (ready) => ({
+  v: 2, rule: rule.id, at: made.at, dataTime: iso(Date.now() - 36e5), pool: made.pool, total: made.total, status: 'ok', ready,
+  rows: made.rows.map((r, i) => ({ ...r, name: i === 0 ? '第一位' : `${r.a.slice(0, 6)}…${r.a.slice(-4)}`, side: SIDES[i] ?? SIDES[0], info: INFO[i] ?? null, infoAt: null })),
+});
+/** @param {object} [more] */
+const alerts = (more) => ({ v: 1, status: 'ok', dataTime: iso(Date.now()), goodUntil: iso(Date.now() + 3 * 36e5), ifStale: NO, line: { code: 'none', text: QUIET }, cards: [], ...more });
+const HELD = made.rows.filter((r) => r.held).map((r) => r.a);
+const MINE = `0x${'9'.repeat(40)}`;
+
+/** @param {import('@playwright/test').Page} page @param {Record<string, unknown>} live */
+async function fake(page, live) {
+  const world = { down: false, live, types: /** @type {string[]} */ ([]), users: /** @type {Set<string>} */ (new Set()) };
+  await page.context().route(POOL_URL, (route) => route.abort());
+  await page.context().route(`${LIVE_URL}**`, (route) => {
+    const f = world.live[route.request().url().slice(LIVE_URL.length).split('?')[0]];
+    return world.down ? route.abort() : f ? route.fulfill({ json: f }) : route.fulfill({ status: 404 });
+  });
+  await page.context().route('https://api.hyperliquid.xyz/info', (route) => {
+    if (world.down) return route.abort();
+    const { type, user } = route.request().postDataJSON();
+    world.types.push(type); world.users.add(user);
+    const now = Date.now(), n = parseInt(String(user).slice(2, 6), 16) % 7 + 1, series = Array.from({ length: 31 }, (_, d) => [now - (30 - d) * 864e5, String(d * 5000 + (d % 2) * 900 * n)]);   // steady gains with some noise, so the old page can rank them
+    const period = { pnlHistory: series, accountValueHistory: series.map(([t]) => [t, '1000000']) };
+    /** @type {Record<string, unknown>} */
+    const bodies = {
+      portfolio: [['week', period], ['month', period]],
+      clearinghouseState: { assetPositions: [{ position: { coin: 'BTC', szi: '10', positionValue: '900000', liquidationPx: '80000', unrealizedPnl: '5000', leverage: { type: 'cross', value: 5 } } }] },
+      userNonFundingLedgerUpdates: [], spotClearinghouseState: { balances: [] }, subAccounts: null,
+    };
+    return route.fulfill({ json: bodies[type] });
+  });
+  return world;
+}
+const ids = (/** @type {import('@playwright/test').Page} */ page) => page.locator('#board > li > button').evaluateAll((els) => els.map((e) => e.id.slice(4)));
+
+test('after the switch: the six from list.json, in its order, with places and no scores', async ({ page }, testInfo) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  expect(await ids(page)).toEqual(HELD);
+  const rows = made.rows.filter((r) => r.held);
+  await expect(page.locator('#board > li').first()).toContainText(`第 ${rows[0].place} 名　第一位`);
+  await expect(page.locator('#summary')).toHaveText(`測試中的名單 6 人：偏多 2・偏空 2・已對沖或空倉 1・方向不明 1　${made.pool}/288 可評分`);
+  await expect(page.locator('#board')).not.toContainText(/\d+ 分/);
+  // a book that is short overall is counted as short even though its biggest position is long
+  await expect(page.locator('#board > li').nth(1)).toContainText('淨空');
+  await expect(page.locator('#board > li').nth(2)).toContainText('對沖 80%・強平 2 次');
+  await expect(page.locator('#board-note')).toContainText('測試中的名單');
+  await expect(page.locator('#board-note')).toContainText('沒有證據');
+  await page.locator('#board > li').nth(2).getByRole('button').click();
+  const detail = page.locator('#board > li').nth(2).locator('.detail');
+  await expect(detail).toContainText('他怎麼交易');
+  await expect(detail).toContainText('這不是在賭方向');
+  await expect(detail).toContainText('近 30 天被強制平倉 2 次');
+  await page.locator('#board > li').nth(3).getByRole('button').click();
+  await expect(page.locator('#board > li').nth(3).locator('.detail')).toContainText('不代表沒有問題');
+  await page.screenshot({ path: testInfo.outputPath('list.png'), fullPage: true });
+  // nothing is ranked on the phone any more: no histories are read, and only the six are asked for
+  await expect.poll(() => world.types.includes('spotClearinghouseState')).toBe(true);
+  expect(world.types).not.toContain('portfolio');
+  expect([...world.users].sort()).toEqual([...HELD].sort());
+  await page.locator('#ranking-title').click();
+  await expect(page.locator('#all > li')).toHaveCount(made.rows.length);
+  await expect(page.locator('#ranking-title')).toHaveText('測試中的名單（到第 30 名）');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('after the switch: an account I add goes under 我的觀察 with its position, and is not ranked', async ({ page }) => {
+  await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  await page.locator('#pool-title').click();
+  await expect(page.locator('#pool-title')).toHaveText('我的觀察');
+  await page.getByLabel('地址').fill(MINE);
+  await page.getByLabel('名字').fill('我的');
+  await page.getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('#accounts > li')).toHaveCount(1);
+  await expect(page.locator('#accounts > li')).toContainText('做多 BTC');
+  expect(await ids(page)).toEqual(HELD);
+  await expect(page.locator('#all')).not.toContainText('我的');
+});
+
+test('before the switch: the page keeps its own six and says the backtest is about another list', async ({ page }) => {
+  await fake(page, { 'list.json': list(false), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  expect(await ids(page)).not.toEqual(HELD);
+  await expect(page.locator('#board-note')).toHaveText('回測用的是另一份名單，成績不代表上面這 6 人。');
+  await expect(page.locator('#risk')).toHaveText(QUIET);
+});
+
+for (const [name, files, text] of /** @type {[string, Record<string, unknown>, string][]} */ ([
+  ['nothing to report', { 'alerts.json': alerts() }, QUIET],
+  ['a sharp fall', { 'alerts.json': alerts({ line: { code: 'risk', coins: ['ETH', 'SOL', 'BTC'], text: '急跌：ETH、SOL 等 3 檔，預期波動變大，方向不明' } }) }, '急跌：ETH、SOL 等 3 檔，預期波動變大，方向不明'],
+  ['the job says the data is incomplete (21% unread)', { 'alerts.json': alerts({ status: 'incomplete', line: { code: 'incomplete', text: NO } }) }, NO],
+  ['updates stopped: the file is past its time', { 'alerts.json': alerts({ goodUntil: iso(Date.now() - 2 * 36e5) }) }, NO],
+  ['the files cannot be read at all', {}, NO],
+])) {
+  test(`risk line: ${name}`, async ({ page }) => {
+    await fake(page, { 'list.json': list(true), ...files });
+    await page.goto('/');
+    await expect(page.locator('#risk')).toHaveText(text);
+    await expect(page.locator('#risk')).toHaveAttribute('href', './backtest/#sug');
+    if (text === NO) await expect(page.locator('body')).not.toContainText(QUIET);
+  });
+}
+
+test('risk line: with the network gone, an old "nothing new" turns into incomplete once its time is up', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts({ goodUntil: new Date(Date.now() + 4000).toISOString() }) });
+  await page.goto('/');
+  await expect(page.locator('#risk')).toHaveText(QUIET);
+  world.down = true;
+  await page.waitForTimeout(4500);
+  await page.reload();
+  await expect(page.locator('#risk')).toHaveText(NO);
+  await expect(page.locator('body')).not.toContainText(QUIET);
+  // the list stays, so the page is not empty
+  await expect(page.locator('#board > li')).toHaveCount(6);
+});
+
+test('the same six in the same order on the homepage, in list.json and on the backtest page', async ({ page }) => {
+  await fake(page, { 'list.json': list(true), 'alerts.json': alerts(), 'state.json': { v: 1, rule: rule.id, last: data.h0 + data.T - 1, files: [], record: { start: null, official: null, days: 0, missed: [], last: null }, health: { last: data.h0 + data.T - 1, total: 288, unread: 0, scorable: made.pool, missing: [] } } });
+  await page.goto('/');
+  await expect(page.locator('#board > li')).toHaveCount(6);
+  const home = await ids(page);
+  await page.goto('/backtest/');
+  await expect(page.locator('#nowlist')).toContainText('測試中的名單', { timeout: 60_000 });
+  const back = (await page.locator('#nowlist').getAttribute('data-held'))?.split(',');
+  expect(home).toEqual(HELD);
+  expect(back).toEqual(HELD);
+  // and the simulation itself holds these six from that selection on
+  const log = E.run(M, { from: rule.from, to: M.T }).log.at(-1), last = made.selectedAt - data.h0;
+  if (log && log.i === last) expect(log.held.map((/** @type {number} */ j) => data.accounts[data.keep[j]]).sort()).toEqual([...HELD].sort());
+});
+
+test('wording: no screen calls anyone the best, tells anyone to copy, or tells anyone to stop adding', async ({ page }) => {
+  for (const ready of [true, false]) {
+    await fake(page, { 'list.json': list(ready), 'alerts.json': alerts() });
+    await page.goto('/');
+    await expect(page.locator('#board > li')).toHaveCount(6);
+    await page.locator('#board > li').first().getByRole('button').click();
+    const text = `${await page.locator('html').innerText()} ${await page.locator('meta[name=description]').getAttribute('content')}`;
+    expect(text).not.toMatch(/最強|高手|建議跟單|暫停加碼/);
+    expect(text).not.toMatch(/18\.[36]%/);
+    await page.context().unrouteAll();
+  }
+});

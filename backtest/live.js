@@ -133,12 +133,20 @@ export function status(health, rule, now) {
   return { ok: !why.length, why, behind };
 }
 
+/** How an account trades, from the hours on record: leverage now (a share of equity, capped at 3x like the rule) and how much of its equity it turns over a day. */
+export function habits(M, j, look) {
+  const { T, K, W, known } = M, i = T - 1; if (!known[j * T + i]) return { lev: null, turn: null };
+  let g = 0, t = 0, h = 0; for (let k = 0; k < K; k++) g += Math.abs(W[(j * T + i) * K + k]);   // the side is not taken from here: it comes from the full book, spot included (src/notes.js)
+  for (let x = Math.max(1, T - look * 24); x < T; x++) if (known[j * T + x] && known[j * T + x - 1]) { h++; for (let k = 0; k < K; k++) t += Math.abs(W[(j * T + x) * K + k] - W[(j * T + x - 1) * K + k]); }
+  return { lev: +g.toFixed(2), turn: h ? +(t / h * 24).toFixed(2) : null };
+}
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {
   const r = E.run(M, { from: rule.from, to: M.T }); let held = r.held, sel = r.log.at(-1).i;
   for (let i = sel + 24; i <= M.T; i += 24) { held = E.pick(M, i, held, { n: rule.n, look: rule.look }).next; sel = i; }
   const s = E.scores(M, sel, rule.look), order = [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]), who = j => M.d.accounts[M.d.keep[j]];
-  const rows = held.map(j => ({ a: who(j), place: order.indexOf(j) + 1, held: true })).concat(order.filter(j => !held.includes(j)).map(j => ({ a: who(j), place: order.indexOf(j) + 1, held: false }))).slice(0, 30);
+  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, ...habits(M, j, rule.look) });
+  const rows = held.map(j => row(j, true)).sort((a, b) => a.place - b.place).concat(order.filter(j => !held.includes(j)).map(j => row(j, false))).slice(0, 30);
   return { rule: rule.id, asof: M.d.h0 + M.T, selectedAt: M.d.h0 + sel, at: iso(M.d.h0 + sel), pool: order.length, total: M.d.accounts.length, rows, run: r };
 }
 

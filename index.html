@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.hyperliquid.xyz https://raw.githubusercontent.com; style-src 'self'; img-src 'self'">
 <title>大戶輪動雷達</title>
-<meta name="description" content="替 Hyperliquid 大戶評分排名，只看目前最強的 6 個">
+<meta name="description" content="追蹤 Hyperliquid 大戶的公開倉位：一份測試中的名單，和一行風險">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101214" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,15 +25,16 @@
   <button id="refresh" class="icon" aria-label="重新整理">↻</button>
 </header>
 <main>
+  <a id="risk" class="risk" href="./backtest/#sug" hidden></a>
   <p id="notice" hidden></p>
   <p id="summary"></p>
   <ol id="board"></ol>
   <section id="events-section" hidden><h2>24 小時內的動作</h2><p class="sub">倉位變動的時間是讀到的時間</p><ul id="events"></ul></section>
   <p><a href="./backtest/">回測與建議</a></p>
-  <p class="sub note">回測用的是另一份名單，成績不代表上面這 6 人。</p>
-  <details id="ranking"><summary>完整排名</summary><ul id="all"></ul></details>
+  <p id="board-note" class="sub note">回測用的是另一份名單，成績不代表上面這 6 人。</p>
+  <details id="ranking"><summary id="ranking-title">完整排名</summary><ul id="all"></ul></details>
   <details id="pool">
-    <summary>帳戶池</summary>
+    <summary id="pool-title">帳戶池</summary>
     <p id="list-date" class="sub"></p>
     <form id="add">
       <label>地址<input name="address" required pattern="\s*0x[0-9a-fA-F]{40}\s*" placeholder="0x…" autocomplete="off" autocapitalize="off" spellcheck="false" title="0x 開頭，共 42 個字元"></label>
@@ -43,7 +44,7 @@
     <ul id="accounts"></ul>
   </details>
   <footer>
-    <p>只讀公開倉位，看不到他們在其他交易所的單。分數來自最近約 30 天，排第一可能只是運氣。不是投資建議。</p>
+    <p id="foot">只讀公開倉位，看不到他們在其他交易所的單。分數來自最近約 30 天，排第一可能只是運氣。不是投資建議。</p>
   </footer>
 </main>
 <script type="module" src="./src/app.js"></script>
