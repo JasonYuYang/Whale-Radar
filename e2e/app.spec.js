@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { FIXED, POOL_URL } from '../src/pool.js';
+import { LIVE_URL } from '../src/live.js';
 
 const POOL = [...FIXED, ...Array.from({ length: 24 }, (_, i) => ({ address: `0x${String(i + 1).padStart(40, '0')}`, name: `測試${i + 1}` }))];
 const LIST = { updatedAt: '2026-12-26', accounts: POOL };
@@ -8,7 +9,9 @@ const DAY = 864e5;
 
 /** Fake exchange. Lower index means steadier gains, so the pool order is the expected ranking. @param {import('@playwright/test').Page} page */
 async function fake(page) {
-  const world = { down: false, requests: 0, failing: '', list: LIST, size: /** @type {Record<string, number>} */ ({}) };
+  const world = { down: false, requests: 0, failing: '', list: LIST, size: /** @type {Record<string, number>} */ ({}), live: /** @type {Record<string, unknown>} */ ({}) };
+  // the hourly files: absent unless a test puts them there, so these tests never depend on the real branch
+  await page.route(`${LIVE_URL}**`, (route) => { const f = world.live[route.request().url().slice(LIVE_URL.length).split('?')[0]]; return world.down ? route.abort() : f ? route.fulfill({ json: f }) : route.fulfill({ status: 404 }); });
   await page.route(POOL_URL, (route) => (world.down ? route.abort() : route.fulfill({ json: world.list })));
   await page.route('https://api.hyperliquid.xyz/info', async (route) => {
     if (world.down) return route.abort();

@@ -1,7 +1,7 @@
 // Network first so new releases show up, but a slow network must not block opening.
 const WAIT = 3000;
 const CACHE = 'whale-radar';
-const FILES = ['./', './manifest.webmanifest', './src/app.js', './src/radar.js', './src/core.js', './src/api.js', './src/pool.js', './src/style.css', './icons/192.png'];
+const FILES = ['./', './manifest.webmanifest', './src/app.js', './src/radar.js', './src/core.js', './src/api.js', './src/pool.js', './src/live.js', './src/notes.js', './src/style.css', './icons/192.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
 self.addEventListener('fetch', (e) => {

@@ -12,7 +12,7 @@ const SAMPLE_TOLERANCE = 13 * 36e5;
 const DUST_SHARE = 0.05;
 const MIN_LEVERAGE = 0.1;
 const SIZE_CHANGE = 0.05;
-const HEDGE_SHARE = 0.2;
+const HEDGE_SHARE = 0.5;
 const MAX_LEVERAGE = 1000; // finite, so it survives JSON storage
 
 /** @typedef {{t:number, equity:number, pnl:number}} Point */

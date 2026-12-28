@@ -114,8 +114,9 @@ export async function verify({ api, data, state, clock, rows }) {
   const out = [];
   for (const r of rows) {
     try {
-      const a = data.accounts[r], real = holding(await api.state(a), data.coins), f = await allFills(api, a, (state.last + 1) * HOUR, clock());
-      const ours = replay(f.fills, data.coins, state.pos[r], state.last + 1, Math.floor(clock() / HOUR)).end, bad = data.coins.filter((_, k) => !near(ours[k], real[k]));
+      const a = data.accounts[r], asked = clock(), real = holding(await api.state(a), data.coins), f = await allFills(api, a, (state.last + 1) * HOUR, clock());
+      const moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));     // traded while we were asking: the two answers are not of the same moment
+      const ours = replay(f.fills, data.coins, state.pos[r], state.last + 1, Math.floor(clock() / HOUR)).end, bad = data.coins.filter((c, k) => !moving.has(c) && !near(ours[k], real[k]));
       out.push({ a, held: data.coins.filter((_, k) => real[k]).length, fillsSince: f.fills.length, match: !bad.length, differs: bad.map(c => ({ coin: c, ours: ours[data.coins.indexOf(c)], exchange: real[data.coins.indexOf(c)] })) });
     } catch (e) { out.push({ a: data.accounts[r], error: String(e).slice(0, 80) }); }
   }
@@ -133,12 +134,35 @@ export function status(health, rule, now) {
   return { ok: !why.length, why, behind };
 }
 
+/** How an account trades, from the hours on record: leverage now, as a share of equity and capped at 3x like the rule. */
+export function habits(M, j, look) {
+  const { T, K, W, known } = M, i = T - 1; if (!known[j * T + i]) return { lev: null };
+  let g = 0; for (let k = 0; k < K; k++) g += Math.abs(W[(j * T + i) * K + k]);   // the side is not taken from here: it comes from the full book, spot included (src/notes.js)
+  return { lev: +g.toFixed(2) };
+}
+/**
+ * How much of its equity an account trades in a day, over the last `look` days of hourly records: coins bought or sold, at the hour's price.
+ * Taken from the recorded holdings, not from the weights, which also move when prices or equity do. A change across hours that could not
+ * be read is not counted, since nobody knows when it happened. Null until there is a full day of records.
+ */
+export function turnover(hours, r, equity, look) {
+  const real = hours.filter(x => !x.seam); if (!real.length || !(equity > 0)) return { turn: null, turnDays: null };
+  const from = real.at(-1).h - look * 24; let pos = null, was = false, usd = 0, n = 0;
+  for (const x of hours) {
+    const v = x.pos && x.pos[r]; let next = pos; if (Array.isArray(v)) next = v; else if (v && pos) { next = pos.slice(); for (const k in v) next[k] = v[k]; }
+    const known = !!next && !(x.miss || []).includes(r);
+    if (!x.seam && x.h > from && known) { n++; if (was && pos) for (let k = 0; k < next.length; k++) usd += Math.abs(next[k] - pos[k]) * (x.px[k] || 0); }
+    pos = next; was = known;
+  }
+  return n >= 24 ? { turn: +(usd / equity / n * 24).toFixed(2), turnDays: Math.max(1, Math.round(n / 24)) } : { turn: null, turnDays: null };
+}
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {
   const r = E.run(M, { from: rule.from, to: M.T }); let held = r.held, sel = r.log.at(-1).i;
   for (let i = sel + 24; i <= M.T; i += 24) { held = E.pick(M, i, held, { n: rule.n, look: rule.look }).next; sel = i; }
   const s = E.scores(M, sel, rule.look), order = [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]), who = j => M.d.accounts[M.d.keep[j]];
-  const rows = held.map(j => ({ a: who(j), place: order.indexOf(j) + 1, held: true })).concat(order.filter(j => !held.includes(j)).map(j => ({ a: who(j), place: order.indexOf(j) + 1, held: false }))).slice(0, 30);
+  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, ...habits(M, j, rule.look) });
+  const rows = held.map(j => row(j, true)).sort((a, b) => a.place - b.place).concat(order.filter(j => !held.includes(j)).map(j => row(j, false))).slice(0, 30);
   return { rule: rule.id, asof: M.d.h0 + M.T, selectedAt: M.d.h0 + sel, at: iso(M.d.h0 + sel), pool: order.length, total: M.d.accounts.length, rows, run: r };
 }
 

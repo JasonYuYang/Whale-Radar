@@ -118,7 +118,14 @@ assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale 
 // the list published right at a selection hour is the one the rule holds from then on, as seen an hour or a day later
 { const sel = T + 1 + (((rule.from - T - 1) % 24) + 24) % 24, Ms = E.extend(M, [one.seam, ...one.hours.slice(0, sel - T)]), at = L.listNow(Ms, E, rule), later = E.run(Mx, { from: rule.from, to: Mx.T }).log.find(x => x.i === sel);
   assert.equal(Ms.T, sel); assert.equal(at.selectedAt, d.h0 + sel); assert(later, 'the longer run selects at the same hour');
-  assert.deepEqual(at.rows.filter(x => x.held).map(x => x.a), later.held.map(j => Mx.d.accounts[Mx.d.keep[j]])); }
+  assert.deepEqual(at.rows.filter(x => x.held).map(x => x.a).sort(), later.held.map(j => Mx.d.accounts[Mx.d.keep[j]]).sort()); assert.deepEqual(at.rows.filter(x => x.held).map(x => x.place), at.rows.filter(x => x.held).map(x => x.place).sort((a, b) => a - b), 'listed by place'); }
+// turnover comes from recorded holdings: an account that never traded has none, whatever prices did; hours that could not be read add nothing
+{ const hrs = [one.seam, ...one.hours], quiet = L.turnover(hrs, 6, 2e6, rule.look), busy = L.turnover(hrs, 5, 2e6, rule.look);
+  assert.deepEqual(quiet, { turn: 0, turnDays: 3 }); assert(busy.turn > 0); assert.deepEqual(L.turnover(hrs.slice(0, 20), 5, 2e6, rule.look), { turn: null, turnDays: null }); assert.deepEqual(L.turnover(hrs, 5, 0, rule.look), { turn: null, turnDays: null });
+  const gap = hrs.map(x => x.seam || x.h % 2 ? x : { ...x, miss: [...x.miss, 5] }); assert(L.turnover(gap, 5, 2e6, rule.look).turn === 0, 'changes across unread hours are not counted'); }
+// the list's move since yesterday is not computed when one of its accounts could not be read
+{ const r0 = E.run(Mx, { from: rule.from, to: Mx.T }), t0 = S.tilt(Mx, r0, Mx.T); assert(Math.abs(t0.own + t0.swap - (t0.now - t0.was)) < 1e-9);
+  const j = r0.held[0], keep = Mx.known[j * Mx.T + Mx.T - 1]; Mx.known[j * Mx.T + Mx.T - 1] = 0; assert.deepEqual(S.tilt(Mx, r0, Mx.T), { unknown: true }); Mx.known[j * Mx.T + Mx.T - 1] = keep; }
 const list = L.listNow(Mx, E, rule); assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));
