@@ -114,8 +114,9 @@ export async function verify({ api, data, state, clock, rows }) {
   const out = [];
   for (const r of rows) {
     try {
-      const a = data.accounts[r], real = holding(await api.state(a), data.coins), f = await allFills(api, a, (state.last + 1) * HOUR, clock());
-      const ours = replay(f.fills, data.coins, state.pos[r], state.last + 1, Math.floor(clock() / HOUR)).end, bad = data.coins.filter((_, k) => !near(ours[k], real[k]));
+      const a = data.accounts[r], asked = clock(), real = holding(await api.state(a), data.coins), f = await allFills(api, a, (state.last + 1) * HOUR, clock());
+      const moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));     // traded while we were asking: the two answers are not of the same moment
+      const ours = replay(f.fills, data.coins, state.pos[r], state.last + 1, Math.floor(clock() / HOUR)).end, bad = data.coins.filter((c, k) => !moving.has(c) && !near(ours[k], real[k]));
       out.push({ a, held: data.coins.filter((_, k) => real[k]).length, fillsSince: f.fills.length, match: !bad.length, differs: bad.map(c => ({ coin: c, ours: ours[data.coins.indexOf(c)], exchange: real[data.coins.indexOf(c)] })) });
     } catch (e) { out.push({ a: data.accounts[r], error: String(e).slice(0, 80) }); }
   }
