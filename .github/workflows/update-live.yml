@@ -23,7 +23,10 @@ jobs:
       # Only main writes the real branch and counts as the public record. Any other ref is a test and writes elsewhere.
       DATA_BRANCH: ${{ github.ref == 'refs/heads/main' && 'live-data' || 'live-data-test' }}
       GH_TOKEN: ${{ github.token }}
+    outputs: { started: '${{ steps.started.outputs.at }}' }
     steps:
+      - id: started
+        run: echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
@@ -89,10 +92,13 @@ jobs:
           git -C live-data commit -qm "record: $(date -u +%FT%H:%MZ)"
           git -C live-data push -q origin "$DATA_BRANCH"
 
-  # Waits for minute 7 of the next hour and starts the next run. The concurrency group keeps this to one chain.
+  # Starts the next run at the first minute 7 after this run began. Most of the wait is the wait timer of the environment `hourly`
+  # (Settings > Environments, 45 minutes): the job is held back before it starts. Only the last minutes are a sleep.
+  # Without that timer it still works, but a machine sleeps through the hour. The concurrency group keeps this to one chain.
   # To stop it, disable the workflow in the Actions tab; after enabling it again, run it once by hand.
   next:
     needs: update
+    environment: hourly
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 80
@@ -102,11 +108,14 @@ jobs:
       - name: Start the next run
         env:
           GH_TOKEN: ${{ github.token }}
+          STARTED: ${{ needs.update.outputs.started }}
         run: |
-          wait=$(( (4020 - $(date +%s) % 3600) % 3600 ))
-          [ "$wait" -lt 60 ] && wait=$((wait + 3600))
+          from=${STARTED:-$(date +%s)}
+          target=$(( from + (4020 - from % 3600) % 3600 ))
+          [ $((target - from)) -lt 60 ] && target=$((target + 3600))
+          wait=$(( target - $(date +%s) ))
           echo "next run in $wait seconds"
-          sleep "$wait"
+          if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
           for try in 1 2 3 4 5; do
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update-live.yml/dispatches" -f ref=main && exit 0
             sleep 60

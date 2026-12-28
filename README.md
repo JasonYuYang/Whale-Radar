@@ -53,7 +53,7 @@ GitHub Actions 每天早上約 8:30 執行 [`update-data`](.github/workflows/upd
 
 固定規則寫在 [`backtest/rule.json`](backtest/rule.json)，從第一天起不能改：288 個帳戶、12 檔幣，每天 14:00 UTC 用前 14 天的「每日平均報酬 ÷ 標準差」重選前 6 名，掉出前 10 才換，延遲 1 小時成交，單邊成本 6.5 bp 加資金費，每個帳戶槓桿上限 3 倍。改任何一項就是另一套規則：換一個 `id`，公開紀錄從第 1 天重新算，舊紀錄保留。測試會核對這個檔的雜湊值。
 
-- **每小時** GitHub Action [`update-live`](.github/workflows/update-live.yml) 執行 [`scripts/update-live.js`](scripts/update-live.js)，寫到獨立分支 `live-data`（不會每小時推 `main`）。只讀公開資料，不下單，不需要金鑰。GitHub 的排程常晚好幾個小時，所以每次跑完會等到下一個小時的第 7 分，自己啟動下一次；排程只用來重新接上中斷的鏈。要停止就在 Actions 停用這個 workflow；重新啟用後手動執行一次就會接續。漏跑時，下一次會一次補齊。
+- **每小時** GitHub Action [`update-live`](.github/workflows/update-live.yml) 執行 [`scripts/update-live.js`](scripts/update-live.js)，寫到獨立分支 `live-data`（不會每小時推 `main`）。只讀公開資料，不下單，不需要金鑰。GitHub 的排程常晚好幾個小時，所以每次跑完會等到下一個小時的第 7 分，自己啟動下一次；等待用的是環境 `hourly` 的 45 分鐘等待計時（Settings → Environments），沒設定時會改由機器空等；排程只用來重新接上中斷的鏈。要停止就在 Actions 停用這個 workflow；重新啟用後手動執行一次就會接續。漏跑時，下一次會一次補齊。
 - `days/YYYY-MM-DD.json`：每個已結束的小時一筆，只增加、不修改。內容是 12 檔幣的收盤價和資金費、倉位有變的帳戶與新倉位（幣數）、有變的淨值、當時讀不到的帳戶。倉位用成交紀錄重建（`startPosition` 加減 `sz`），和回測同一套定義。
 - 倉位用成交重建，每次都和交易所回報的倉位比對。有些變動不會出現在成交紀錄裡（例如 TWAP 單）；任何一檔幣差超過 1% 時，這個帳戶這幾個小時標成未知，下一個小時從交易所的數字重新開始。這和原始研究的做法相同。
 - `state.json`：最後一小時、各帳戶目前倉位與淨值、檔案清單，以及資料健康（讀不到的帳戶數、可評分人數、缺漏的小時、每次抽 5 個帳戶和交易所核對倉位的結果）。
