@@ -97,7 +97,8 @@ final class Updater {
 
     /** 一次更新的三段：每小時的兩個檔、要讀誰、每個人的倉位和曲線；最後一起寫入。 */
     private void fetchAndCommit(Store.Run run, long seq) throws InterruptedException {
-        JSONObject list = readHourly(run);
+        Hourly hourly = readHourly(run);
+        JSONObject list = hourly.list;
         // 名單切換之後不再讀排名檔，畫面上的人來自 list.json；排名檔讀不到就用上次存的
         Board board = store.boardFor(seq, list);
         JSONObject ranking = null;
@@ -111,23 +112,38 @@ final class Updater {
         for (Store.Res r : results) {
             if (r.pos != null) readAt = Math.max(readAt, r.posAt);
         }
+        // 兩個檔是整次更新最先送出的請求：網路剛恢復時它們最容易落空，後面的倉位卻讀得到。
+        // 那一行這次沒讀到、而網路其實是通的，就再讀一次，不讓它白白舊到下一次更新
+        if (!hourly.alertsRead && readAt > 0) store.saveAlerts(run, read(() -> Live.alerts(http)));
         store.commit(run, seq, list, ranking, results, readAt);
+    }
+
+    /** 每小時的兩個檔這次讀到了什麼。 */
+    private static final class Hourly {
+        /** 這次讀到的 list.json；讀不到是 null。它和倉位一起寫入（見 Store.commit）。 */
+        final JSONObject list;
+        /** alerts.json 這次有沒有讀到（讀到的已經存好了）。 */
+        final boolean alertsRead;
+
+        Hourly(JSONObject list, boolean alertsRead) {
+            this.list = list;
+            this.alertsRead = alertsRead;
+        }
     }
 
     /**
      * 每小時的兩個檔同時讀、各讀各的：哪一個讀不到就保留舊的並標成舊的，不影響另一個。
      * 那一行風險讀到就先存、先畫，不等交易所：交易所最慢的時候正是最需要它的時候。
-     *
-     * @return 這次讀到的 list.json；讀不到是 null。它和倉位一起寫入（見 Store.commit）
      */
-    private JSONObject readHourly(Store.Run run) throws InterruptedException {
+    private Hourly readHourly(Store.Run run) throws InterruptedException {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         Future<JSONObject> list = pool.submit(() -> read(() -> Live.list(http)));
         Future<JSONObject> alerts = pool.submit(() -> read(() -> Live.alerts(http)));
         pool.shutdown();
-        store.saveAlerts(run, got(alerts));
+        JSONObject a = got(alerts);
+        store.saveAlerts(run, a);
         redraw.run();
-        return got(list);
+        return new Hourly(got(list), a != null);
     }
 
     /** 讀不到（連不上、格式不對、花太久）一律是 null。 */
