@@ -173,13 +173,28 @@ export function recordDay(M, E, S, rule, F, N, ruleHash, missing = []) {
   const outcomes = before.map(x => { const p = P(x.k), v0 = sd(logs(p, x.i - 336, x.i)), o = { h: x.h, at: iso(x.h), coin: x.coin, level: x.level, ret24: p[x.i + 24] / p[x.i] - 1, low24: Math.min(...p.slice(x.i, x.i + 25)) / p[x.i] - 1 };
     if (x.level === 'risk') o.volRatio = v0 ? sd(logs(p, x.i, x.i + 24)) / v0 : null; return o; });
   return { v: 1, rule: rule.id, ruleHash, day: N, date: dayOf(h0 + a), from: iso(h0 + a), to: iso(h0 + b), simulated: '模擬績效，不是實際交易',
-    list: L.held.map(who), changed: L.i === a ? { added: L.added.map(who), dropped: L.dropped.map(who) } : null, pool: L.pool, total: M.d.accounts.length, flat: r.held.filter(j => !M.on[j * M.T + b - 1]).length,
+    list: L.held.map(who), changed: L.i === a ? { added: L.added.map(who), dropped: L.dropped.map(who) } : null, pool: L.pool, total: M.d.accounts.length, flat: r.held.filter(j => M.known[j * M.T + b - 1] && !M.on[j * M.T + b - 1]).length, unread: r.held.filter(j => !M.known[j * M.T + b - 1]).length,
     book: { net: book.net, gross: book.gross, rows: book.rows.map(x => ({ coin: x.coin, w: x.w })) },
     ret: { day: day(mine), cum: E.total(mine) }, random: { day: pct3(E, rnd.map(day)), cum: pct3(E, rnd.map(E.total)) }, btc: { day: day(btc), cum: E.total(btc) },
     starts: { min: Math.min(...starts), max: Math.max(...starts) }, alerts: out, outcomes,
     missingHours: missing.filter(h => h >= h0 + a && h < h0 + b).map(iso) };
 }
-/** The first selection hour after the hour the job first ran on main. */
+/**
+ * The public record may start only after the hourly job has kept going for RECORD_AFTER hours in a row on main, with no more than
+ * `staleHours` between runs and no hour written as missing. Otherwise its first days would mostly say "missed" because of the scheduler.
+ * Once the start is set it is never moved: days lost after that stay in the record as missed.
+ */
+export const RECORD_AFTER = 24;
+export function openRecord(rec, { rule, h0, before, last, at, ok, begun = false }) {
+  const kept = ok && at - (before + 1) * HOUR <= rule.health.staleHours * HOUR;
+  if (!kept) rec.cleanSince = last + 1; else rec.cleanSince ??= last;          // a break: start counting again from the next hour
+  rec.clean = last + 1 - rec.cleanSince; rec.needs = RECORD_AFTER;
+  if (begun || rec.opened) return rec;
+  rec.start = null;
+  if (kept && rec.clean >= RECORD_AFTER) { rec.start = recordStart(rule, h0, last + 1); rec.opened = iso(last + 1); }
+  return rec;
+}
+/** The first selection hour at or after the given hour. */
 export const recordStart = (rule, h0, firstLiveHour) => { let i = firstLiveHour - h0; while ((i - rule.from) % 24) i++; return i; };
 /**
  * The record files that are due. One file a day, written once: a day whose file exists is left alone, and a day that could not be
