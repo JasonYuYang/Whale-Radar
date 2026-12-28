@@ -142,8 +142,8 @@ public class LiveTest {
         assertEquals(Arrays.asList(SIX), shown);
         assertEquals(Arrays.asList(SIX), Store.addresses(Store.board(w.store.view())));
         // 名次照檔案（不一定連號），沒有分數
-        assertEquals("第 1 名 · 偏多", s.rows.get(0).sub);
-        assertEquals("第 7 名 · 淨空", s.rows.get(5).sub);
+        assertEquals("#1 · 偏多", s.rows.get(0).sub);
+        assertEquals("#7 · 淨空", s.rows.get(5).sub);
         for (Screen.Row r : s.rows) assertFalse(r.sub, r.sub.contains("分"));
         assertEquals("12/25 名單", s.rankDate);
         assertFalse(s.rankDateRed);
@@ -162,12 +162,12 @@ public class LiveTest {
         Fakes.World w = world(true);
         // 第 2 列在檔案裡是偏空，但主市場讀到的最大倉是做多（預設的假資料）
         w.update();
-        assertEquals("第 2 名 · 淨空", w.screen().rows.get(1).sub);
+        assertEquals("#2 · 淨空", w.screen().rows.get(1).sub);
         assertTrue(w.screen().rows.get(1).pill.startsWith("做多"));
         // 主市場的倉位也是做空時，照檔案寫
         w.net.positions.put(SIX[1], Fakes.state(Fakes.position("ETH", "-10", "300000", "null")));
         w.update();
-        assertEquals("第 2 名 · 偏空", w.screen().rows.get(1).sub);
+        assertEquals("#2 · 偏空", w.screen().rows.get(1).sub);
         w.words = Words.EN;
         assertEquals("#2 · Short", w.screen().rows.get(1).sub);
         assertEquals("#3 · Hedged", w.screen().rows.get(2).sub);

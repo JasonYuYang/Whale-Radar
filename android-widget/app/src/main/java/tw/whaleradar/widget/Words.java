@@ -123,7 +123,7 @@ abstract class Words {
         @Override String emptyBoard() { return "排名檔裡沒有帳戶"; }
         @Override String noDataYet() { return "尚未讀到資料"; }
         @Override String sub(String rank, String score) { return "#" + rank + " · " + score + " 分"; }
-        @Override String place(String place, String side) { return "第 " + place + " 名 · " + side; }
+        @Override String place(String place, String side) { return "#" + place + " · " + side; }
         @Override String sideLabel(String label) { return label; }
         @Override String listed(String date, boolean old) { return date + " 名單" + (old ? " 舊" : ""); }
         @Override String scorable(String pool, String total) { return pool + "/" + total + " 可評分"; }
