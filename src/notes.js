@@ -18,11 +18,13 @@ const md = (t) => { const d = new Date(t); return `${d.getUTCMonth() + 1}/${d.ge
 /**
  * The side an account is on after its longs, shorts and spot are set against each other. One definition for every screen.
  * `label` says so when the biggest position points the other way, or is mostly offset by spot.
- * @param {Pick<Insight, 'net'|'gross'|'top'>|null} info
+ * @param {Pick<Insight, 'net'|'gross'|'top'|'unread'>|null} info
  * @returns {{dir:'long'|'short'|'flat'|'unknown', label:string}}
  */
 export function sideOf(info) {
   if (!info) return { dir: 'unknown', label: '方向不明' };
+  // Without the spot balances or the other markets the net side cannot be known: a hedged short would read as a plain short.
+  if (info.unread?.some((u) => u === 'spot' || u === 'other')) return { dir: 'unknown', label: '方向不明' };
   if (info.gross < 1) return { dir: 'flat', label: '空倉' };
   if (info.top && info.top.hedgedPct !== null && info.top.hedgedPct >= HEDGE_PCT) return { dir: 'flat', label: '已對沖' };
   if (Math.abs(info.net) < Math.max(1, info.gross * 0.01)) return { dir: 'flat', label: '已對沖' };
@@ -55,4 +57,11 @@ export function warnings(info) {
     out.push({ tag: '歷史總虧', line: `開戶以來的總損益是 ${signed(info.allTimePnl)}。最近的成績不代表長期。` });
   }
   return out;
+}
+
+const UNREAD = /** @type {Record<string, string>} */ ({ fills: '成交紀錄（強平、加倉、持倉時間沒有檢查）', spot: '現貨（對沖、浮虧沒有檢查）', other: '其他市場的倉位', orders: '掛單', equity: '淨值' });
+/** What could not be read this time, in words; '' when everything was. Not being able to check is not the same as nothing found. @param {Insight|null} info */
+export function unread(info) {
+  const parts = (info?.unread ?? []).map((u) => UNREAD[u] ?? u);
+  return parts.length ? `這次沒讀到：${parts.join('、')}。` : '';
 }

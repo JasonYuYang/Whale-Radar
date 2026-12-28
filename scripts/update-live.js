@@ -34,6 +34,7 @@ const started = Date.now(), now = +arg('now', started), clock = () => now + Date
 let state = read(path.join(out, 'state.json')), total = { hours: 0, read: 0, quick: 0, failed: 0, capped: 0, lost: 0, off: 0, drift: 0, equityRead: 0, equityFailed: 0 }, more = false, last = null, lateWritten = false;
 if (state && state.rule !== rule.id) throw Error(`state.json belongs to ${state.rule}, the rule file says ${rule.id}: a new rule needs a new record`);
 
+const lastBefore = state ? state.last : Math.floor(started / L.HOUR) - 1;
 // 1. collect, a batch of hours at a time, saving after each batch so an interrupted first run carries on where it stopped
 do {
   const got = await L.collect({ api, data, state, now: clock(), clock, maxHours, each: (items, fn) => settle(items, fn) });
@@ -42,7 +43,7 @@ do {
   const add = (got.seam ? [got.seam] : []).concat(got.hours);
   for (const x of add) {
     if (!x.seam) { if (wasOfficial === null || x.h < wasOfficial) x.back = 1; if (got.stats.at - (x.h + 1) * L.HOUR > rule.health.staleHours * L.HOUR) { x.late = 1; lateWritten = true; }
-      if (x.late || x.miss.length / data.accounts.length > rule.health.unreadShare) st.missing.push(x.h); }
+      if (x.late || x.miss.length / data.accounts.length > rule.health.unreadShare) { st.missing.push(x.h); lateWritten = true; } }
     const name = `days/${L.dayOf(x.h)}.json`, file = path.join(out, name), day = read(file, { date: L.dayOf(x.h), hours: [] });
     if (day.hours.some(y => y.h === x.h && !!y.seam === !!x.seam)) continue;           // already written: never twice, never changed
     day.hours.push(x); write(file, day); if (!st.files.includes(name)) st.files.push(name);
@@ -63,13 +64,16 @@ state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.a
   scorable: list.pool, missing: state.missing.filter(h => h > state.last - 14 * 24).map(L.iso), failed: total.failed, capped: total.capped, lost: total.lost, off: total.off, drift: total.drift, verify: { checked: checked.length, matched: checked.filter(x => x.match).length }, checkedAt: new Date(clock()).toISOString() };
 const st = L.status(state.health, rule, clock()); state.health.status = st.ok ? 'ok' : 'incomplete'; state.health.why = st.why;
 // The homepage and the widget switch to this list once the data has been complete for 48 hours in a row on main. The switch is made once.
-if (!st.ok || lateWritten) state.okSince = null; else state.okSince ??= state.last;
+// Any stretch in which the screens would have said "incomplete" starts the count again: more than 3 hours between runs, or an hour written late or with too many accounts unread.
+if (!st.ok || lateWritten || started - (lastBefore + 1) * L.HOUR > rule.health.staleHours * L.HOUR) state.okSince = null; else state.okSince ??= state.last;
 const okHours = state.okSince === null ? 0 : state.last - state.okSince + 1;
 if (!state.switched && state.record.official !== null && okHours >= SWITCH_AFTER) state.switched = L.iso(state.last + 1);
 // Names, and what a follower should know about each listed account (src/insights.js). The six on the list are re-read every hour,
 // the others once a day. A failed read keeps what was known, with its time.
-const names = new Map(read(path.join(root, '../pool.json'), { accounts: [] }).accounts.map(a => [a.address, a.name])), cache = state.info ||= {};
-const old = x => !cache[x.a] || clock() - cache[x.a].t > (x.held ? 50 * 60e3 : 24 * L.HOUR), due = list.rows.filter(x => x.held && old(x)).concat(list.rows.filter(x => !x.held && old(x)).slice(0, 12));
+let names = new Map(); try { names = new Map(read(path.join(root, '../pool.json'), { accounts: [] }).accounts.map(a => [a.address, a.name])); } catch (e) { console.error('pool.json could not be used for names:', e.message); }
+const cache = state.info ||= {};
+const old = x => !cache[x.a] || clock() - cache[x.a].t > (x.held ? 50 * 60e3 : 24 * L.HOUR), turn = n => v => [...v.slice(n % (v.length || 1)), ...v.slice(0, n % (v.length || 1))],
+  due = list.rows.filter(x => x.held && old(x)).concat(turn(state.last)(list.rows.filter(x => !x.held && old(x))).slice(0, 12));     // a different dozen each hour, so one that keeps failing cannot hold the others up
 let infoFailed = 0;
 if (due.length) {
   const dexes = await api.dexes().catch(() => null);
@@ -77,10 +81,12 @@ if (due.length) {
   else infoFailed = due.length;
 }
 for (const a of Object.keys(cache)) if (!list.rows.some(x => x.a === a)) delete cache[a];
-const dup = duplicates(list.rows.filter(x => cache[x.a]).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
+// Details older than this are not shown as current: the side of an account can turn within hours.
+const usable = x => cache[x.a] && clock() - cache[x.a].t < (x.held ? 6 : 48) * L.HOUR;
+const dup = duplicates(list.rows.filter(usable).sort((a, b) => a.place - b.place).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
 const { run, ...listFile } = list;
-listFile.rows = list.rows.map(x => { const c = cache[x.a], info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
-  return { ...x, name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
+listFile.rows = list.rows.map(x => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
+  return { ...x, ...L.turnover(hours, r, state.eq[r] ? state.eq[r][0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
 write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
 write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, clock()), health: state.health });
 

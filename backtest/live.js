@@ -133,12 +133,27 @@ export function status(health, rule, now) {
   return { ok: !why.length, why, behind };
 }
 
-/** How an account trades, from the hours on record: leverage now (a share of equity, capped at 3x like the rule) and how much of its equity it turns over a day. */
+/** How an account trades, from the hours on record: leverage now, as a share of equity and capped at 3x like the rule. */
 export function habits(M, j, look) {
-  const { T, K, W, known } = M, i = T - 1; if (!known[j * T + i]) return { lev: null, turn: null };
-  let g = 0, t = 0, h = 0; for (let k = 0; k < K; k++) g += Math.abs(W[(j * T + i) * K + k]);   // the side is not taken from here: it comes from the full book, spot included (src/notes.js)
-  for (let x = Math.max(1, T - look * 24); x < T; x++) if (known[j * T + x] && known[j * T + x - 1]) { h++; for (let k = 0; k < K; k++) t += Math.abs(W[(j * T + x) * K + k] - W[(j * T + x - 1) * K + k]); }
-  return { lev: +g.toFixed(2), turn: h ? +(t / h * 24).toFixed(2) : null };
+  const { T, K, W, known } = M, i = T - 1; if (!known[j * T + i]) return { lev: null };
+  let g = 0; for (let k = 0; k < K; k++) g += Math.abs(W[(j * T + i) * K + k]);   // the side is not taken from here: it comes from the full book, spot included (src/notes.js)
+  return { lev: +g.toFixed(2) };
+}
+/**
+ * How much of its equity an account trades in a day, over the last `look` days of hourly records: coins bought or sold, at the hour's price.
+ * Taken from the recorded holdings, not from the weights, which also move when prices or equity do. A change across hours that could not
+ * be read is not counted, since nobody knows when it happened. Null until there is a full day of records.
+ */
+export function turnover(hours, r, equity, look) {
+  const real = hours.filter(x => !x.seam); if (!real.length || !(equity > 0)) return { turn: null, turnDays: null };
+  const from = real.at(-1).h - look * 24; let pos = null, was = false, usd = 0, n = 0;
+  for (const x of hours) {
+    const v = x.pos && x.pos[r]; let next = pos; if (Array.isArray(v)) next = v; else if (v && pos) { next = pos.slice(); for (const k in v) next[k] = v[k]; }
+    const known = !!next && !(x.miss || []).includes(r);
+    if (!x.seam && x.h > from && known) { n++; if (was && pos) for (let k = 0; k < next.length; k++) usd += Math.abs(next[k] - pos[k]) * (x.px[k] || 0); }
+    pos = next; was = known;
+  }
+  return n >= 24 ? { turn: +(usd / equity / n * 24).toFixed(2), turnDays: Math.max(1, Math.round(n / 24)) } : { turn: null, turnDays: null };
 }
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {

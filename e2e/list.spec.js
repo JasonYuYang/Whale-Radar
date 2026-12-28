@@ -13,7 +13,7 @@ const QUIET = '今天沒有新的風險警示';
 const read = (/** @type {string} */ f) => JSON.parse(fs.readFileSync(new URL(`../backtest/${f}`, import.meta.url), 'utf8'));
 const data = read('data.json'), rule = read('rule.json');
 const M = E.load(data, new Uint8Array(zlib.gunzipSync(Buffer.from(read('weights.json').gz, 'base64'))));
-/** @type {{at:string, pool:number, total:number, selectedAt:number, rows:{a:string, place:number, held:boolean, lev:number|null, turn:number|null}[]}} */
+/** @type {{at:string, pool:number, total:number, selectedAt:number, rows:{a:string, place:number, held:boolean, lev:number|null}[]}} */
 const made = listNow(M, E, rule);
 const iso = (/** @type {number} */ t) => `${new Date(t).toISOString().slice(0, 16)}Z`;
 
@@ -26,10 +26,10 @@ const info = (more) => ({
 // Row 1 is long, row 2 is short overall although its biggest position is long, row 3 is hedged with a warning, row 4 was not read.
 const SIDES = [{ dir: 'long', label: '偏多' }, { dir: 'short', label: '淨空' }, { dir: 'flat', label: '已對沖' }, { dir: 'unknown', label: '方向不明' }, { dir: 'long', label: '偏多' }, { dir: 'short', label: '偏空' }];
 const INFO = [info(), info({ net: -1e6 }), info({ top: { coin: 'ETH', long: false, value: 3e6, entry: 1, hedgedPct: 80 }, liquidations: 2 }), null, info(), info({ net: -3e6, top: { coin: 'BTC', long: false, value: 3e6, entry: 1, hedgedPct: 0 } })];
-/** @param {boolean} ready */
+/** @param {boolean} ready @returns {any} */
 const list = (ready) => ({
   v: 2, rule: rule.id, at: made.at, dataTime: iso(Date.now() - 36e5), pool: made.pool, total: made.total, status: 'ok', ready,
-  rows: made.rows.map((r, i) => ({ ...r, name: i === 0 ? '第一位' : `${r.a.slice(0, 6)}…${r.a.slice(-4)}`, side: SIDES[i] ?? SIDES[0], info: INFO[i] ?? null, infoAt: null })),
+  rows: made.rows.map((r, i) => ({ ...r, turn: i === 3 ? null : 0.4, turnDays: i === 3 ? null : 14, name: i === 0 ? '第一位' : `${r.a.slice(0, 6)}…${r.a.slice(-4)}`, side: SIDES[i] ?? SIDES[0], info: INFO[i] ?? null, infoAt: null })),
 });
 /** @param {object} [more] */
 const alerts = (more) => ({ v: 1, status: 'ok', dataTime: iso(Date.now()), goodUntil: iso(Date.now() + 3 * 36e5), ifStale: NO, line: { code: 'none', text: QUIET }, cards: [], ...more });
@@ -38,14 +38,15 @@ const MINE = `0x${'9'.repeat(40)}`;
 
 /** @param {import('@playwright/test').Page} page @param {Record<string, unknown>} live */
 async function fake(page, live) {
-  const world = { down: false, live, types: /** @type {string[]} */ ([]), users: /** @type {Set<string>} */ (new Set()) };
+  const world = { down: false, slow: 0, live, types: /** @type {string[]} */ ([]), users: /** @type {Set<string>} */ (new Set()) };
   await page.context().route(POOL_URL, (route) => route.abort());
   await page.context().route(`${LIVE_URL}**`, (route) => {
     const f = world.live[route.request().url().slice(LIVE_URL.length).split('?')[0]];
     return world.down ? route.abort() : f ? route.fulfill({ json: f }) : route.fulfill({ status: 404 });
   });
-  await page.context().route('https://api.hyperliquid.xyz/info', (route) => {
+  await page.context().route('https://api.hyperliquid.xyz/info', async (route) => {
     if (world.down) return route.abort();
+    if (world.slow) await new Promise((r) => setTimeout(r, world.slow));
     const { type, user } = route.request().postDataJSON();
     world.types.push(type); world.users.add(user);
     const now = Date.now(), n = parseInt(String(user).slice(2, 6), 16) % 7 + 1, series = Array.from({ length: 31 }, (_, d) => [now - (30 - d) * 864e5, String(d * 5000 + (d % 2) * 900 * n)]);   // steady gains with some noise, so the old page can rank them
@@ -145,6 +146,42 @@ test('risk line: with the network gone, an old "nothing new" turns into incomple
   await expect(page.locator('body')).not.toContainText(QUIET);
   // the list stays, so the page is not empty
   await expect(page.locator('#board > li')).toHaveCount(6);
+});
+
+test('risk line: a new warning shows at once, even while the exchange is slow to answer', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#status')).toContainText('讀到');
+  world.slow = 6000;
+  world.live['alerts.json'] = alerts({ line: { code: 'risk', coins: ['BTC'], text: '急跌：BTC，預期波動變大，方向不明' } });
+  await page.getByRole('button', { name: '重新整理' }).click();
+  await expect(page.locator('#risk')).toHaveText('急跌：BTC，預期波動變大，方向不明', { timeout: 3000 });
+});
+
+test('after the switch: adding and removing my own account keeps the positions of the six on screen', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  await page.goto('/');
+  await expect(page.locator('#board > li').first()).toContainText('最大倉');
+  world.down = true;
+  await page.locator('#pool-title').click();
+  await page.getByLabel('地址').fill(MINE);
+  await page.getByRole('button', { name: '加入' }).click();
+  await expect(page.locator('#accounts > li')).toHaveCount(1);
+  for (let i = 0; i < 6; i++) await expect(page.locator('#board > li').nth(i)).toContainText('最大倉 做多 BTC');
+});
+
+test('after the switch: what could not be read is said, and the side is not guessed', async ({ page }) => {
+  const l = list(true);
+  l.rows[0].info = info({ unread: ['spot'] }); l.rows[0].side = { dir: 'unknown', label: '方向不明' }; l.rows[0].infoAt = new Date().toISOString();
+  l.dataTime = iso(Date.now() - 6 * 36e5);
+  await fake(page, { 'list.json': l, 'alerts.json': alerts() });
+  await page.goto('/');
+  await page.locator('#board > li').first().getByRole('button').click();
+  await expect(page.locator('#board > li').first().locator('.detail')).toContainText('這次沒讀到：現貨（對沖、浮虧沒有檢查）');
+  await expect(page.locator('#board > li').first().locator('.detail')).toContainText('方向與警示讀於');
+  // a list that has not been renewed for hours is said to be old
+  await expect(page.locator('#notice')).toContainText('之後還沒能更新');
 });
 
 test('the same six in the same order on the homepage, in list.json and on the backtest page', async ({ page }) => {

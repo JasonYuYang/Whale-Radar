@@ -7,7 +7,7 @@ export const INCOMPLETE = '資料不完整，無法判斷風險';
 
 /** @typedef {import('./insights.js').Insight} Insight */
 /**
- * @typedef {{a:string, name:string, place:number, held:boolean, lev:number|null, turn:number|null,
+ * @typedef {{a:string, name:string, place:number, held:boolean, lev:number|null, turn:number|null, turnDays:number|null,
  *   side:{dir:string, label:string}, info:Insight|null, infoAt:string|null}} Row
  * @typedef {{v:number, ready:boolean, at:string, dataTime:string, pool:number, total:number, status:string, rows:Row[]}} List
  * @typedef {{status:string, goodUntil:string, dataTime:string, line:{code:string, text:string, coins?:string[]}}} Alerts
@@ -16,8 +16,11 @@ export const INCOMPLETE = '資料不完整，無法判斷風險';
 
 /** @param {any} x @returns {List|null} */
 export function parseList(x) {
+  const num = (/** @type {unknown} */ v) => v === null || (typeof v === 'number' && Number.isFinite(v));
   const ok = x && x.v === 2 && Array.isArray(x.rows) && typeof x.pool === 'number' && typeof x.total === 'number'
-    && x.rows.every((/** @type {any} */ r) => /^0x[0-9a-f]{40}$/.test(r?.a) && typeof r.name === 'string' && Number.isInteger(r.place) && typeof r.side?.label === 'string');
+    && Number.isFinite(Date.parse(x.at)) && Number.isFinite(Date.parse(x.dataTime))
+    && x.rows.every((/** @type {any} */ r) => /^0x[0-9a-f]{40}$/.test(r?.a) && typeof r.name === 'string' && Number.isInteger(r.place) && typeof r.held === 'boolean'
+      && typeof r.side?.label === 'string' && typeof r.side.dir === 'string' && num(r.lev) && num(r.turn) && (r.info === null || typeof r.info === 'object'));
   return ok ? x : null;
 }
 /** @param {any} x @returns {Alerts|null} */

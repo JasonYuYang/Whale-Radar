@@ -1,7 +1,7 @@
 import { DAY, MIN_DAYS, MIN_POOL, WEIGHTS, computeRisk, computeStats, findHedges, money, nearestLiq } from './core.js';
 import { KEY, elsewhereOf, isCurrent, load, refresh, save, withPool } from './radar.js';
 import { LIVE_KEY, fetchLive, heldRows, loadLive, riskLine, saveLive } from './live.js';
-import { warnings } from './notes.js';
+import { unread, warnings } from './notes.js';
 
 /** @typedef {import('./core.js').Position} Position */
 
@@ -141,10 +141,12 @@ function listRow(row) {
   ));
   if (open === address) li.append(h('div', { className: 'detail' },
     h('h3', {}, '他怎麼交易'),
-    h('p', {}, row.lev === null ? '這一小時讀不到他的倉位。' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}・${row.turn === null ? '換手不明' : `每天換手約淨值的 ${row.turn.toFixed(1)} 倍`}`),
-    h('p', { className: 'sub note' }, '只算 12 檔追蹤的幣，槓桿超過 3 倍以 3 倍計。這是習慣，不是成績。'),
+    h('p', {}, row.lev === null ? '這一小時讀不到他的倉位。' : `槓桿 ${row.lev >= 2.99 ? '3 倍以上' : `${row.lev.toFixed(1)} 倍`}・${row.turn === null ? '換手還沒有足夠的紀錄' : `最近 ${row.turnDays ?? ''} 天平均每天換手約淨值的 ${row.turn.toFixed(1)} 倍`}`),
+    h('p', { className: 'sub note' }, '只算 12 檔追蹤的幣；槓桿超過 3 倍以 3 倍計，換手是成交造成的倉位變動。這是習慣，不是成績。'),
     ...(notes.length ? [h('h3', {}, '跟單前要知道'), ...notes.map((n) => h('p', {}, n.line))] : []),
     row.info ? null : h('p', { className: 'sub note' }, '這個帳戶的細節還沒讀到，所以沒有警示可以顯示，不代表沒有問題。'),
+    row.info && unread(row.info) ? h('p', { className: 'sub note' }, `${unread(row.info)}沒檢查到的項目不會出現警示，不代表沒有問題。`) : null,
+    row.infoAt ? h('p', { className: 'sub note' }, `方向與警示讀於 ${clock(Date.parse(row.infoAt))}。`) : null,
     h('h3', {}, '目前倉位'),
     ...(positions.length ? positions.slice(0, 5).map((p) => h('p', {}, side(p),
       ` ${p.coin} ${money(p.value)}・${p.leverage} 倍・`,
@@ -167,13 +169,15 @@ function renderList(rows, list) {
   $('accounts').replaceChildren(...state.added.map((p) => {
     const ps = state.snapshots[p.address]?.positions, main = ps?.[0];
     return h('li', {},
-      h('span', {}, p.name, h('span', { className: 'sub' }, !ps ? '還沒讀到' : main ? `${main.size > 0 ? '做多' : '做空'} ${main.coin} ${money(main.value)}${ps.length > 1 ? ` +${ps.length - 1}` : ''}` : '空倉')),
+      h('span', {}, p.name, ps && !isCurrent(state, p.address, Date.now()) ? h('span', { className: 'sub down' }, '讀不到最新倉位，以下是舊的') : null, h('span', { className: 'sub' }, !ps ? '還沒讀到' : main ? `${main.size > 0 ? '做多' : '做空'} ${main.coin} ${money(main.value)}${ps.length > 1 ? ` +${ps.length - 1}` : ''}` : '空倉')),
       h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => remove(p.address) }, '移除'));
   }));
   $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。名次來自前 14 天，排在前面可能只是運氣。不是投資建議。';
 }
 
 function render() {
+  // An old copy of the page with this newer script (the cache can pair them once): load the page again instead of failing.
+  if (!document.getElementById('risk')) { if (!sessionStorage.getItem('reloaded')) { sessionStorage.setItem('reloaded', '1'); location.reload(); } return; }
   const focused = document.activeElement?.id;
   const rows = heldRows(live.list);
   const line = live.tried || live.alerts ? riskLine(live.alerts, Date.now()) : null;
@@ -187,6 +191,7 @@ function render() {
 
   const notices = [
     error && `${error}。${state.updatedAt ? '畫面是舊資料。' : ''}請檢查網路後按右上角重試。`,
+    rows && live.list && Date.now() - Date.parse(live.list.dataTime) > 4 * 36e5 && `名單是 ${clock(Date.parse(live.list.dataTime))} 的資料，之後還沒能更新，方向和警示可能已經不同。`,
     !rows && state.provisional && '有些帳戶還沒讀到，排名是暫定的。',
     !rows && state.scoredAt && Date.now() - state.scoredAt > DAY + 5 * EVERY && `分數是 ${clock(state.scoredAt)} 算的，還沒能更新。`,
     !rows && state.updatedAt && state.ranked.length < MIN_POOL && `只有 ${state.ranked.length} 個帳戶能排名，樣本太少，排名僅供參考。`,
@@ -207,11 +212,12 @@ function render() {
   $('pool-title').textContent = '帳戶池';
   $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。分數來自最近約 30 天，排第一可能只是運氣。不是投資建議。';
 
-  const mains = state.board.flatMap((a) => state.snapshots[a]?.positions.slice(0, 1) ?? []);
+  const board = state.watching ? [] : state.board;     // six kept from the list are not this page's own ranking
+  const mains = board.flatMap((a) => state.snapshots[a]?.positions.slice(0, 1) ?? []);
   $('summary').textContent = state.updatedAt
-    ? `前 ${state.board.length} 名：多 ${mains.filter((p) => p.size > 0).length}・空 ${mains.filter((p) => p.size < 0).length}　有效帳戶 ${state.ranked.length}/${state.pool.length}`
+    ? `前 ${board.length} 名：多 ${mains.filter((p) => p.size > 0).length}・空 ${mains.filter((p) => p.size < 0).length}　有效帳戶 ${state.ranked.length}/${state.pool.length}`
     : '';
-  $('board').replaceChildren(...state.board.map(boardRow));
+  $('board').replaceChildren(...board.map(boardRow));
 
   $('all').replaceChildren(
     ...state.ranked.map((r) => h('li', {}, h('span', {}, `${r.rank}　${nameOf(r.address)}`), h('span', {}, r.score.toFixed(1)))),
@@ -243,6 +249,7 @@ async function update() {
   render();
   live = await fetchLive(live);
   saveLive(live);
+  render();     // the line about risk must not wait for the exchange, which is slowest exactly when it matters
   const watch = heldRows(live.list)?.map((r) => r.a) ?? null;
   const started = state;
   // The pool may be edited while the request runs, here or in another tab.

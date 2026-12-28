@@ -106,7 +106,9 @@ export function tilt(M, res, to) {
   const i = Math.min(to, M.T) - 1, p = i - 24; if (!res.log.length || p < res.log[0].i) return null;
   const at = x => { let L = res.log[0]; for (const y of res.log) if (y.i <= x) L = y; return L.held; };
   const net = (held, x) => held.reduce((s, j) => { let n = 0; for (let k = 0; k < M.K; k++) n += M.W[(j * M.T + x) * M.K + k]; return s + n / held.length; }, 0);
-  const a = at(p), b = at(i), was = net(a, p), mid = net(a, i), now = net(b, i);
+  const a = at(p), b = at(i), read = (held, x) => held.every(j => M.known[j * M.T + x]);
+  if (!read(a, p) || !read(a, i) || !read(b, i)) return { unknown: true };     // an account that could not be read counts as flat in W: that is not the account changing its book
+  const was = net(a, p), mid = net(a, i), now = net(b, i);
   return { was, now, own: mid - was, swap: now - mid, changed: a.filter(j => !b.includes(j)).length };
 }
 // why each account is in the copy list at the last ranking

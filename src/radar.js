@@ -72,8 +72,10 @@ export function withPool(s, change) {
   const next = { ...s, ...change };
   const added = new Set(next.added.map((a) => a.address));
   const pool = [...next.list.accounts.filter((a) => !next.removed.includes(a.address) && !added.has(a.address)), ...next.added];
-  const has = new Set(pool.map((p) => p.address));
-  const same = has.size === s.pool.length && s.pool.every((p) => has.has(p.address));
+  const inPool = new Set(pool.map((p) => p.address));
+  const same = inPool.size === s.pool.length && s.pool.every((p) => inPool.has(p.address));
+  // the six from list.json are not in the pool: editing my own accounts must not throw their positions away
+  const has = new Set([...inPool, ...(next.watching ? next.board : [])]);
   if (same) return { ...next, pool };
   /** @template T @param {Record<string, T>} r */
   const keep = (r) => Object.fromEntries(Object.entries(r).filter(([a]) => has.has(a)));
@@ -116,7 +118,7 @@ export function elsewhereOf(s, address, now) {
  */
 export async function refresh(prev, now = Date.now(), watch = null) {
   const s = watch ? structuredClone(prev) : await syncList(structuredClone(prev), now);
-  if (!!s.watching !== !!watch) { s.events = []; s.rankedAt = 0; s.tryingSince = 0; }   // the six on screen changed all at once: that is not news about them
+  if (!!s.watching !== !!watch) { s.events = []; s.rankedAt = 0; s.tryingSince = 0; if (!watch) { s.board = []; s.provisional = true; } }   // the six on screen changed all at once: that is not news about them
   s.watching = !!watch;
   const addresses = watch ? [...watch, ...s.added.map((a) => a.address).filter((a) => !watch.includes(a))] : s.pool.map((p) => p.address);
 

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sideOf, warnings } from '../src/notes.js';
+import { sideOf, unread, warnings } from '../src/notes.js';
+import { emptyState, withPool } from '../src/radar.js';
 import { INCOMPLETE, heldRows, parseAlerts, parseList, riskLine } from '../src/live.js';
 
 /** @param {object} [more] @returns {any} */
@@ -22,6 +23,12 @@ test('side: the net side after longs, shorts and spot are set against each other
   assert.equal(sideOf(info({ net: 100, gross: 4e6 })).label, '已對沖');
   assert.equal(sideOf(info({ net: 0, gross: 0, top: null })).label, '空倉');
   assert.deepEqual(sideOf(null), { dir: 'unknown', label: '方向不明' });
+  // spot or the other markets unread: a hedged short would look like a plain short, so no side is given
+  assert.equal(sideOf(info({ net: -3e6, unread: ['spot'] })).label, '方向不明');
+  assert.equal(sideOf(info({ unread: ['other'] })).dir, 'unknown');
+  assert.equal(sideOf(info({ unread: ['fills'] })).label, '偏多');
+  assert.equal(unread(info({ unread: ['fills', 'spot'] })), '這次沒讀到：成交紀錄（強平、加倉、持倉時間沒有檢查）、現貨（對沖、浮虧沒有檢查）。');
+  assert.equal(unread(info()), '');
 });
 
 test('warnings: the same six the widget shows, most important first, none when nothing was read', () => {
@@ -50,11 +57,26 @@ test('risk line: incomplete data comes before anything else', () => {
 test('files that are not what the page expects are not used', () => {
   assert.equal(parseAlerts({ status: 'ok', line: { text: 'x' }, goodUntil: 'soon' }), null);
   assert.equal(parseList({ v: 1, rows: [] }), null);
-  const row = { a: `0x${'a'.repeat(40)}`, name: 'x', place: 1, held: true, side: { dir: 'long', label: '偏多' } };
-  const list = { v: 2, ready: false, pool: 59, total: 288, rows: [row] };
+  const row = { a: `0x${'a'.repeat(40)}`, name: 'x', place: 1, held: true, lev: 1.2, turn: null, side: { dir: 'long', label: '偏多' }, info: null };
+  const list = { v: 2, ready: false, at: '2026-12-27T14:00Z', dataTime: '2026-12-28T00:00Z', pool: 59, total: 288, rows: [row] };
+  // a row without its numbers would break the page every time it draws, so the whole file is refused
+  assert.equal(parseList({ ...list, rows: [{ ...row, lev: 'x' }] }), null);
+  assert.equal(parseList({ ...list, dataTime: 'yesterday' }), null);
   assert.equal(parseList(list), list);
   assert.equal(parseList({ ...list, rows: [{ ...row, a: 'javascript:1' }] }), null);
   // before the switch the page keeps its own six
   assert.equal(heldRows(/** @type {any} */ (list)), null);
   assert.equal(heldRows(/** @type {any} */ ({ ...list, ready: true }))?.length, 1);
+});
+
+test('after the switch, editing my own accounts keeps what is known about the six', () => {
+  const six = Array.from({ length: 6 }, (_, i) => `0x${String(i + 1).repeat(40)}`), mine = { address: `0x${'9'.repeat(40)}`, name: '我的' };
+  const snap = { t: 1, positions: [], base: {} };
+  const s = { ...emptyState(), watching: true, board: six, snapshots: Object.fromEntries(six.map((a) => [a, snap])), extras: Object.fromEntries(six.map((a) => [a, { t: 1, elsewhere: {} }])) };
+  const added = withPool(s, { added: [mine] });
+  assert.deepEqual(added.board, six);
+  assert.deepEqual(Object.keys(added.snapshots).sort(), [...six].sort());
+  assert.equal(Object.keys(added.extras).length, 6);
+  const removed = withPool({ ...added, snapshots: { ...added.snapshots, [mine.address]: snap } }, { added: [], removed: [mine.address] });
+  assert.deepEqual(Object.keys(removed.snapshots).sort(), [...six].sort());
 });
