@@ -249,113 +249,114 @@ final class Store {
         return out;
     }
 
-    // ---- 每小時的兩個檔：另外存，不放進 state ----
+    // ---- 那一行風險：另外存，不等交易所 ----
 
     /**
-     * 存一次讀取的結果。讀不到（file 是 null）就保留舊的，只記下「這次沒讀到」，畫面會標成舊的。
+     * 存一次讀 alerts.json 的結果。讀不到（file 是 null）就保留舊的，只記下「這次沒讀到」，畫面會標成舊的。
      * 比已存的還舊的檔案不蓋過去（兩次更新交錯時）。
-     *
-     * @param key "list" 或 "alerts"
      */
-    void saveLive(Run run, String key, JSONObject file) {
+    void saveAlerts(Run run, JSONObject file) {
         synchronized (LOCK) {
-            if (run != null && run.stopped) return;
-            JSONObject saved = parse(kv.get(key));
-            JSONObject old = saved.optJSONObject("v");
-            boolean newer = file != null && (old == null || file.optLong("asof") >= old.optLong("asof"));
-            if (newer) put(put(saved, "v", file), "at", clock.now());
+            if (run.stopped) return;
+            JSONObject saved = parse(kv.get("alerts"));
+            if (file != null && Live.notOlder(file, saved.optJSONObject("v"))) put(put(saved, "v", file), "at", clock.now());
             put(put(saved, "fresh", file != null), "tried", true);
             String text = saved.toString();
-            if (text != null) kv.put(key, text);
+            if (text != null) kv.put("alerts", text);
         }
     }
 
-    /** 沒存過就是 null。 */
-    JSONObject loadLive(String key) {
+    /** {v: 檔案, fresh: 最近一次有沒有讀到, tried: 有沒有試過}；沒存過就是 null。 */
+    JSONObject loadAlerts() {
         synchronized (LOCK) {
-            String text = kv.get(key);
+            String text = kv.get("alerts");
             return text == null ? null : parse(text);
         }
     }
 
-    /** 畫面用的資料：state 加上兩個每小時的檔（見 Live.view）。 */
-    JSONObject view() {
+    // ---- 畫面用的資料 ----
+
+    /** 畫面要用的一份：名單（照哪一個檔已經決定好）、每個地址讀到的東西、那一行風險。Screen 只收這個型別。 */
+    static final class View {
+        private final JSONObject state;
+        /** 要列的人；兩個檔都還沒讀到過就是 null。 */
+        final Board board;
+        /** loadAlerts() 的內容；沒存過就是 null。 */
+        final JSONObject alerts;
+
+        private View(JSONObject state, JSONObject alerts) {
+            this.state = state;
+            this.board = board(state);
+            this.alerts = alerts;
+        }
+
+        boolean failed() {
+            return state.optBoolean("failed");
+        }
+
+        /** 最後一次讀到倉位的時間；還沒讀到過是 0。 */
+        long readAt() {
+            return state.optLong("readAt");
+        }
+
+        /** 有沒有任何一次更新寫入過。 */
+        boolean tried() {
+            return state.optLong("trySeq") > 0;
+        }
+
+        /** 這個地址讀到的倉位和曲線；沒讀過就是 null。 */
+        JSONObject account(String address) {
+            JSONObject addrs = state.optJSONObject("addr");
+            return addrs == null ? null : addrs.optJSONObject(address);
+        }
+    }
+
+    View view() {
         synchronized (LOCK) {
-            return Live.view(parse(kv.get("state")), loadLive("list"), loadLive("alerts"));
+            return new View(parse(kv.get("state")), loadAlerts());
         }
     }
 
-    // ---- 資料 ----
+    /** 已存的資料現在照哪一個檔列人。 */
+    private static Board board(JSONObject state) {
+        return Board.of(state.optJSONObject("list"), state.optBoolean("listFresh"), state.optJSONObject("rank"));
+    }
 
-    static JSONArray board(JSONObject state) {
-        return rows(state.optJSONObject("rank"));
+    /** 這次讀到的名單檔能不能蓋過已存的：較晚開始讀的更新才能蓋，而且檔案本身不能比較舊。 */
+    private static boolean takes(JSONObject state, long seq, JSONObject list) {
+        return list != null && seq > state.optLong("listSeq") && Live.notOlder(list, state.optJSONObject("list"));
     }
 
     /**
-     * 排名檔裡要顯示的人：先是 board（今天的 6 人，順序照檔案），
-     * 後面接 all 裡其餘上榜的人（照名次）。舊的排名檔沒有 all，就只有 board。
+     * 這次更新要讀誰的倉位：已存的資料，加上這次剛下載到的名單檔（讀不到傳 null，沿用已存的）。
+     * 和 commit 用同一條規則，所以去讀的人就是寫入之後畫面上的人。
      */
-    static JSONArray rows(JSONObject ranking) {
-        if (ranking == null) return null;
-        JSONArray board = ranking.optJSONArray("board"), all = ranking.optJSONArray("all");
-        // 名單切換之後只顯示名單內的人（和首頁、回測同樣的 6 人）；其餘的人只在明細裡查得到
-        if (board == null || all == null || "list".equals(ranking.optString("mode"))) return board;
-        JSONArray out = new JSONArray();
-        Set<String> seen = new HashSet<>();
-        for (int i = 0; i < board.length(); i++) {
-            out.put(board.opt(i));
-            seen.add(address(board.optJSONObject(i)));
+    Board boardFor(long seq, JSONObject list) {
+        synchronized (LOCK) {
+            JSONObject s = parse(kv.get("state"));
+            if (takes(s, seq, list)) put(s, "list", list);
+            return board(s);
         }
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject e = all.optJSONObject(i);
-            String a = address(e);
-            if (e != null && !a.isEmpty() && seen.add(a)) out.put(e);
-        }
-        return out;
     }
 
-    /** 排名檔 all 裡這個地址的那一筆（評分明細）；沒有就是 null。 */
-    static JSONObject detail(JSONObject state, String address) {
-        JSONObject rank = state.optJSONObject("rank");
-        JSONArray all = rank == null ? null : rank.optJSONArray("all");
-        for (int i = 0; all != null && i < all.length(); i++) {
-            JSONObject e = all.optJSONObject(i);
-            if (e != null && address.equals(address(e))) return e;
-        }
-        return null;
-    }
-
-    /** board 裡有寫 address 的地址，照檔案順序、不重複。 */
-    static List<String> addresses(JSONArray board) {
-        List<String> out = new ArrayList<>();
-        if (board == null) return out;
-        for (int i = 0; i < board.length(); i++) {
-            String a = address(board.optJSONObject(i));
-            if (!a.isEmpty() && !out.contains(a)) out.add(a);
-        }
-        return out;
-    }
-
-    /** 沒有 address（缺欄位、null、空字串）回傳空字串。 */
-    static String address(JSONObject entry) {
-        return entry == null || entry.isNull("address") ? "" : entry.optString("address", "");
-    }
+    // ---- 寫入 ----
 
     /**
-     * @param ranking 這次下載到的排名檔，讀不到就傳 null（沿用已存的）
+     * 名單檔、排名檔和每個地址的結果一起寫入：畫面上的人和他們的數字同時換，不會先出現一排沒有數字的新名字。
+     * 保留哪些地址、算不算失敗，兩種檔都是同一條規則（照寫入之後的 Board）。
+     *
+     * @param list    這次下載到的 list.json，讀不到就傳 null（沿用已存的，並標成舊的）
+     * @param ranking 這次下載到的排名檔，讀不到、或名單切換後不必讀，就傳 null（沿用已存的）
      * @param readAt  這次最後一筆倉位讀到的時間
      * @return 有沒有寫入；被停止的更新、或存不回去的資料都不寫
      */
-    boolean commit(Run run, long seq, JSONObject ranking, List<Res> results, long readAt) {
-        return commit(run, seq, ranking, results, readAt, null);
-    }
-
-    /** @param listed 名單切換之後這次要留的地址（list.json 的人）；null 表示照排名檔 */
-    boolean commit(Run run, long seq, JSONObject ranking, List<Res> results, long readAt, List<String> listed) {
+    boolean commit(Run run, long seq, JSONObject list, JSONObject ranking, List<Res> results, long readAt) {
         synchronized (LOCK) {
             if (run.stopped) return false;
             try {
                 JSONObject s = parse(kv.get("state"));
+                if (takes(s, seq, list)) s.put("list", list).put("listSeq", seq);
+                if (seq > s.optLong("listTry")) s.put("listTry", seq).put("listFresh", list != null);
                 if (ranking != null && seq > s.optLong("rankSeq")) {
                     s.put("rank", ranking).put("rankSeq", seq);
                 }
@@ -376,8 +377,9 @@ final class Store {
                     addrs.put(r.addr, a);
                     any |= r.pos != null; // 「讀到」以倉位為準；只有曲線成功不算
                 }
-                // 只留目前排名裡的地址
-                Set<String> keep = new HashSet<>(listed != null ? listed : addresses(board(s)));
+                // 只留寫入之後畫面上那些人的地址；一個地址都沒有（還沒有名單）就先不清
+                Board now = board(s);
+                Set<String> keep = new HashSet<>(now == null ? new ArrayList<>() : now.addresses());
                 if (!keep.isEmpty()) {
                     for (String a : keys(addrs)) {
                         if (!keep.contains(a)) addrs.remove(a);
@@ -385,8 +387,9 @@ final class Store {
                 }
                 s.put("addr", addrs);
                 if (any && seq > s.optLong("readSeq")) s.put("readAt", readAt).put("readSeq", seq);
-                // 排名讀到而且名單真的是空的，才是「沒東西可讀」；有項目但都缺 address 算失敗
-                boolean nothingToRead = listed != null ? listed.isEmpty() : ranking != null && rows(ranking) != null && rows(ranking).length() == 0;
+                // 這次真的讀到檔案，而且裡面沒有人，才是「沒東西可讀」；沿用舊檔、或有項目但都缺 address，算失敗
+                Board read = Board.of(list, true, ranking);
+                boolean nothingToRead = read != null && read.empty();
                 if (seq > s.optLong("trySeq")) s.put("trySeq", seq).put("failed", !any && !nothingToRead);
                 return save(s);
             } catch (JSONException e) {

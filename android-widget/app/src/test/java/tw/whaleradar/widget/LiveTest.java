@@ -140,7 +140,7 @@ public class LiveTest {
         List<String> shown = new ArrayList<>();
         for (Screen.Row r : s.rows) shown.add(r.address);
         assertEquals(Arrays.asList(SIX), shown);
-        assertEquals(Arrays.asList(SIX), Store.addresses(Store.board(w.store.view())));
+        assertEquals(Arrays.asList(SIX), w.store.view().board.addresses());
         // 名次照檔案（不一定連號），沒有分數
         assertEquals("#1 · 偏多", s.rows.get(0).sub);
         assertEquals("#7 · 淨空", s.rows.get(5).sub);
@@ -199,6 +199,151 @@ public class LiveTest {
         assertTrue(w.screen().rankDateRed);
     }
 
+    /**
+     * 切換的那一刻：名單檔變成 ready 之後的第一次更新，新的 6 人和他們的數字一起出現。
+     * 讀倉位的途中畫面還是原本的排名；那一行風險不必等，先出現。
+     */
+    @Test
+    public void atTheSwitchTheNewNamesArriveTogetherWithTheirNumbers() {
+        Fakes.World w = world(false);
+        w.update();
+        assertEquals("#1 · 90 分", w.screen().rows.get(0).sub);
+        w.net.list = Fakes.list(true, Fakes.T0 - HOUR, 6, EIGHT);
+        w.net.alerts = Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH");
+        List<String> during = java.util.Collections.synchronizedList(new ArrayList<>());
+        w.net.hook = (type, user) -> {
+            if (!type.equals("clearinghouseState")) return;
+            Screen s = w.screen();
+            during.add(s.rows.size() + " " + s.rows.get(0).sub + " " + s.rows.get(0).value + " | " + s.risk);
+        };
+        w.update();
+        w.net.hook = (type, user) -> {};
+        assertEquals(6, during.size());
+        for (String seen : during) assertEquals("2 #1 · 90 分 $20萬 | 急跌：ETH，預期波動變大，方向不明", seen);
+        Screen s = w.screen();
+        assertEquals(6, s.rows.size());
+        for (Screen.Row r : s.rows) assertEquals("$20萬", r.value);
+        assertEquals("#1 · 偏多", s.rows.get(0).sub);
+        assertFalse(s.failed);
+    }
+
+    /** 兩個每小時的檔同時讀：其中一個卡住，另一個照樣送得出去。 */
+    @Test
+    public void theTwoHourlyFilesAreReadAtTheSameTime() throws Exception {
+        Fakes.World w = world(false);
+        java.util.concurrent.CountDownLatch both = new java.util.concurrent.CountDownLatch(2);
+        boolean[] together = {true};
+        w.net.hook = (type, user) -> {
+            if (!type.equals("list") && !type.equals("alerts")) return;
+            both.countDown();
+            try {
+                // 依序讀的話，第一個檔會在這裡等不到第二個
+                if (!both.await(5, java.util.concurrent.TimeUnit.SECONDS)) together[0] = false;
+            } catch (InterruptedException e) {
+                together[0] = false;
+            }
+        };
+        w.update();
+        assertTrue(together[0]);
+        assertEquals(QUIET, w.screen().risk);
+    }
+
+    /** 保留哪些地址、算不算失敗，名單和排名檔是同一條規則。 */
+    @Test
+    public void anEmptyListCountsAsNothingToReadOnlyWhenItWasActuallyRead() throws Exception {
+        Fakes.World w = world(true);
+        JSONObject nobody = new JSONObject(w.net.list);
+        for (int i = 0; i < 8; i++) nobody.getJSONArray("rows").getJSONObject(i).put("held", false);
+        w.net.list = nobody.toString();
+        w.update();
+        assertEquals(0, w.screen().rows.size());
+        assertFalse("讀到了、裡面真的沒有人：不是失敗", w.screen().failed);
+        w.net.list = null;
+        w.update();
+        assertTrue("這次沒讀到名單，也沒讀到任何倉位：是失敗", w.screen().failed);
+    }
+
+    @Test
+    public void aSideIsParsedOnceFromTheFilesDirection() throws Exception {
+        assertEquals(Side.LONG, Side.parse(new JSONObject("{\"dir\":\"long\",\"label\":\"偏多\"}")));
+        assertEquals(Side.NET_SHORT, Side.parse(new JSONObject("{\"dir\":\"short\",\"label\":\"淨空\"}")));
+        assertEquals(Side.HEDGED, Side.parse(new JSONObject("{\"dir\":\"flat\",\"label\":\"已對沖\"}")));
+        assertEquals(Side.FLAT, Side.parse(new JSONObject("{\"dir\":\"flat\",\"label\":\"空倉\"}")));
+        // 方向以 dir 為準：label 換了寫法也不會認錯邊；不認得的 dir 一律是方向不明
+        assertEquals(Side.SHORT, Side.parse(new JSONObject("{\"dir\":\"short\",\"label\":\"something new\"}")));
+        assertEquals(Side.UNKNOWN, Side.parse(new JSONObject("{\"dir\":\"sideways\",\"label\":\"偏多\"}")));
+        assertEquals(Side.UNKNOWN, Side.parse(null));
+        // 旁邊的最大倉方向相反才改寫成淨多／淨空；對沖、空倉、方向不明不受影響
+        assertEquals(Side.NET_LONG, Side.LONG.beside(false));
+        assertEquals(Side.LONG, Side.LONG.beside(true));
+        assertEquals(Side.SHORT, Side.SHORT.beside(null));
+        assertEquals(Side.HEDGED, Side.HEDGED.beside(true));
+        assertEquals(Side.UNKNOWN, Side.UNKNOWN.beside(false));
+        for (Side side : Side.values()) {
+            assertFalse(Words.ZH.sideLabel(side).isEmpty());
+            assertFalse(Words.EN.sideLabel(side).isEmpty());
+        }
+    }
+
+    /** 那一行只算一次：小工具、說明頁、推理頁拿到的是同一份。 */
+    @Test
+    public void theRiskLineIsWorkedOutInOnePlace() {
+        Fakes.World w = world(false);
+        w.net.alerts = Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH");
+        w.update();
+        w.net.offline = true;
+        w.clock.advance(30 * 60_000);
+        w.update();
+        Screen s = w.screen();
+        Screen.RiskLine line = Screen.riskLine(w.store.loadAlerts(), w.clock.now(), Fakes.TAIPEI, Words.ZH);
+        assertEquals(s.risk, line.shown);
+        assertEquals(s.riskWarn, line.warn);
+        assertEquals("急跌：ETH，預期波動變大，方向不明", s.riskLine.text);
+        assertTrue(s.riskLine.line.old);
+        assertTrue(s.riskLine.line.current());
+        // 資料不完整那一句是固定用語，兩種語言都歸 Words 管
+        w.clock.advance(3 * HOUR);
+        assertEquals(Words.ZH.incomplete(), w.screen().riskLine.text);
+        assertEquals(NO, Words.ZH.incomplete());
+        assertEquals(Live.Code.INCOMPLETE, w.screen().riskLine.line.code);
+        w.words = Words.EN;
+        assertEquals(Words.EN.incomplete(), w.screen().riskLine.text);
+    }
+
+    @Test
+    public void filesWithoutAUsableHourNumberAreRefused() throws Exception {
+        JSONObject list = new JSONObject(Fakes.list(true, Fakes.T0, 6, EIGHT)), alerts = new JSONObject(Fakes.alerts("ok", Fakes.T0));
+        assertTrue(Live.validAlerts(alerts));
+        for (Object bad : new Object[] {"499566", 1.5, -1, JSONObject.NULL}) {
+            assertFalse(String.valueOf(bad), Live.validList(new JSONObject(list.toString()).put("asof", bad)));
+            assertFalse(String.valueOf(bad), Live.validAlerts(new JSONObject(alerts.toString()).put("asof", bad)));
+        }
+        JSONObject none = new JSONObject(alerts.toString());
+        none.remove("asof");
+        assertFalse(Live.validAlerts(none));
+        // 這樣的檔案當成讀不到：沿用舊的那一行並標成舊的，不會把新舊比錯
+        Fakes.World w = world(false);
+        w.net.alerts = Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH");
+        w.update();
+        w.net.alerts = new JSONObject(Fakes.alerts("ok", Fakes.T0 - HOUR)).put("asof", "later").toString();
+        w.update();
+        assertTrue(w.screen().risk, w.screen().risk.startsWith("急跌：ETH"));
+        assertTrue(w.screen().riskLine.line.old);
+    }
+
+    @Test
+    public void aCardWhosePartsAreNotWhatTheyShouldBeIsNotShown() throws Exception {
+        JSONObject alerts = new JSONObject(Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH"));
+        JSONObject good = alerts.getJSONArray("cards").getJSONObject(0);
+        assertEquals("ETH", Live.Card.parse(good).coin);
+        assertNull(Live.Card.parse(null));
+        assertNull(Live.Card.parse(new JSONObject(good.toString()).put("facts", new org.json.JSONArray("[1,2]"))));
+        assertNull(Live.Card.parse(new JSONObject(good.toString()).put("steps", new org.json.JSONArray("[\"x\"]"))));
+        assertNull(Live.Card.parse(new JSONObject(good.toString()).put("act", 5)));
+        assertNull(Live.Card.parse(new JSONObject(good.toString()).put("dataTime", "soon")));
+        assertNull(Live.Card.parse(new JSONObject(good.toString()).put("coin", "")));
+    }
+
     @Test
     public void listsThatAreNotWhatTheWidgetExpectsAreRefused() throws Exception {
         JSONObject good = new JSONObject(Fakes.list(true, Fakes.T0, 6, EIGHT));
@@ -224,15 +369,24 @@ public class LiveTest {
         Fakes.World w = world(false);
         w.net.alerts = Fakes.alerts("ok", Fakes.T0 - HOUR, "ETH");
         w.update();
-        JSONObject saved = w.store.loadLive("alerts");
-        List<JSONObject> cards = Live.cards(saved.getJSONObject("v"));
+        JSONObject saved = w.store.loadAlerts();
+        List<Live.Card> cards = Live.cards(saved.getJSONObject("v"));
         assertEquals(1, cards.size());
-        assertEquals("ETH", cards.get(0).getString("coin"));
-        assertEquals("急跌", Words.ZH.cardKind(cards.get(0).getString("code")));
+        Live.Card c = cards.get(0);
+        assertEquals("ETH", c.coin);
+        assertTrue(c.risk);
+        assertEquals("急跌", Words.ZH.cardKind(c.code));
         assertEquals("Sharp fall", Words.EN.cardKind("risk"));
-        assertTrue(Live.current(saved, w.clock.now()));
+        // 卡上每一部分都讀成有型別的欄位，畫面不再回頭讀檔案
+        assertEquals("預期波動變大，方向不明；檢查保證金", c.act);
+        assertEquals("急跌條件成立", c.facts.get(0).text);
+        assertEquals("這代表什麼？", c.steps.get(0).q);
+        assertEquals(Arrays.asList("急跌後也常反彈"), c.against);
+        assertEquals("價格回到 24 小時前的水準", c.drop);
+        assertEquals(Fakes.T0 - HOUR, c.dataTime);
+        assertTrue(Live.line(saved, w.clock.now()).current());
         w.clock.advance(4 * HOUR);
-        assertFalse(Live.current(saved, w.clock.now()));
+        assertFalse(Live.line(saved, w.clock.now()).current());
         assertNull(Live.line(null, 0));
     }
 
@@ -249,22 +403,22 @@ public class LiveTest {
     public void howHeTradesSaysHabitsAndNeverAScore() throws Exception {
         Fakes.World w = world(true);
         w.update();
-        JSONObject view = w.store.view();
-        List<String> a = Notes.habits(Store.detail(view, SIX[0]), "偏多", Fakes.TAIPEI, Words.ZH);
+        Board view = w.store.view().board;
+        List<String> a = Notes.habits(view.detail(SIX[0]), "偏多", Fakes.TAIPEI, Words.ZH);
         assertEquals("槓桿：1.2 倍（只算 12 檔追蹤的幣）", a.get(0));
         assertEquals("方向：偏多（所有市場的多空和現貨相抵之後，12/26 09:10 讀）", a.get(1));
         assertEquals("換手：最近 14 天平均每天約淨值的 0.4 倍", a.get(2));
         assertEquals("持倉時間：中位數 5.0 小時（30 筆完整交易）", a.get(3));
         assertEquals("集中度：最大一筆（做多 BTC）佔所有倉位的 75%", a.get(4));
-        List<String> b = Notes.habits(Store.detail(view, SIX[1]), "淨空", Fakes.TAIPEI, Words.ZH);
+        List<String> b = Notes.habits(view.detail(SIX[1]), "淨空", Fakes.TAIPEI, Words.ZH);
         assertEquals("槓桿：3 倍以上（只算 12 檔追蹤的幣）", b.get(0));
         assertEquals("換手：還沒有足夠的紀錄", b.get(2));
         // 細節還沒讀到的人：不猜
-        List<String> c = Notes.habits(Store.detail(view, SIX[3]), "方向不明", Fakes.TAIPEI, Words.ZH);
+        List<String> c = Notes.habits(view.detail(SIX[3]), "方向不明", Fakes.TAIPEI, Words.ZH);
         assertEquals("持倉時間：完整交易太少，不寫", c.get(3));
         assertEquals("集中度：沒有倉位，或還沒讀到", c.get(4));
         for (String line : a) assertFalse(line, line.contains("分") && !line.contains("分鐘"));
-        assertEquals("Leverage: 1.2× (the 12 tracked coins only)", Notes.habits(Store.detail(view, SIX[0]), "Long", Fakes.TAIPEI, Words.EN).get(0));
+        assertEquals("Leverage: 1.2× (the 12 tracked coins only)", Notes.habits(view.detail(SIX[0]), "Long", Fakes.TAIPEI, Words.EN).get(0));
     }
 
     /** 2026-12-28 06:00 UTC 從 live-data 下載的真實檔案：小工具要讀得進去，每張卡都完整。 */
@@ -293,7 +447,7 @@ public class LiveTest {
         for (Screen.Row r : w.screen().rows) shown.add(r.address);
         assertEquals(6, want.size());
         assertEquals(want, shown);
-        for (String a : want) assertEquals(5, Notes.habits(Store.detail(w.store.view(), a), "x", Fakes.TAIPEI, Words.ZH).size());
+        for (String a : want) assertEquals(5, Notes.habits(w.store.view().board.detail(a), "x", Fakes.TAIPEI, Words.ZH).size());
     }
 
     private static String resource(String name) throws Exception {

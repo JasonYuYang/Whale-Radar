@@ -20,7 +20,6 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,7 +41,7 @@ final class Render {
         int[] medium = m.getAppWidgetIds(new ComponentName(c, MediumWidget.class));
         int[] large = m.getAppWidgetIds(new ComponentName(c, LargeWidget.class));
         if (medium.length == 0 && large.length == 0) return;
-        JSONObject state = store.view();
+        Store.View state = store.view();
         boolean busy = store.busy();
         long now = App.CLOCK.now();
         for (int id : medium) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 3, now));
@@ -51,7 +50,7 @@ final class Render {
     }
 
     /** 依小工具實際大小排版；Android 12 以上直式、橫式各給一份。 */
-    private static RemoteViews sized(Context c, Bundle o, JSONObject s, boolean busy, int rows, long now) {
+    private static RemoteViews sized(Context c, Bundle o, Store.View s, boolean busy, int rows, long now) {
         if (Build.VERSION.SDK_INT >= 31) {
             ArrayList<SizeF> sizes = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
@@ -67,7 +66,7 @@ final class Render {
     }
 
     /** @param wDp,hDp 小工具大小（dp）；不知道就傳 0，用預設排版 */
-    static RemoteViews build(Context c, JSONObject s, boolean busy, int maxRows, long now, float wDp, float hDp) {
+    static RemoteViews build(Context c, Store.View s, boolean busy, int maxRows, long now, float wDp, float hDp) {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
         // 用語跟著實際載入的字串資源走，欄名和內文才不會一中一英
@@ -144,7 +143,7 @@ final class Render {
         if (merged) {
             for (Screen.Row r : rows) {
                 if (r.stale.isEmpty()) continue;
-                r.sub = r.listed ? r.score + " · " + r.stale : words.scoreAndStale(r.score, r.stale);
+                r.sub = r.brief + " · " + r.stale;
                 r.stale = "";
                 r.subStale = true;
             }
