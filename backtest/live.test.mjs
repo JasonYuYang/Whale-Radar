@@ -147,8 +147,40 @@ assert.equal(tooLate.body.missed, true); assert(!('ret' in tooLate.body) && !('a
 const keptRec = fresh(), kept = L.recordFiles({ ...args, rec: keptRec, now: due1 + 7 * 60e3, exists: n => n === 'record/2026-12-27.json' });
 assert(!kept.some(f => f.name === 'record/2026-12-27.json'), 'an existing day must not be written again'); assert.equal(keptRec.days, 2);
 console.log('record files: written once; a day written too late is marked missed');
+// the record opens only after 24 hours in a row without a break, at the next selection hour, and is then never moved
+{ const h = 499560, go = (rec, last, o = {}) => L.openRecord(rec, { rule, h0: d.h0, before: last - 1, last, at: (last + 1) * H + 7 * 60e3, ok: true, ...o });
+  const old = go({ start: 1465, official: h, days: 0 }, h); assert.equal(old.start, null, 'the start set before this rule is withdrawn'); assert.equal(old.clean, 1);
+  let rec = { start: null }; for (let i = 0; i < 23; i++) go(rec, h + i); assert.equal(rec.start, null); assert.equal(rec.clean, 23); go(rec, h + 23);
+  assert(rec.start >= h + 24 - d.h0 && rec.start < h + 48 - d.h0 && (rec.start - rule.from) % 24 === 0); const start = rec.start; go(rec, h + 40, { before: h + 23 }); assert.equal(rec.start, start, 'a later break does not move it'); assert.equal(rec.clean, 0);
+  rec = { start: null }; for (let i = 0; i < 20; i++) go(rec, h + i); go(rec, h + 23, { before: h + 19 }); assert.equal(rec.clean, 0, 'more than 3 hours between runs starts the count again');
+  go(rec, h + 25, { before: h + 23 }); assert.equal(rec.start, null); for (let i = 26; i < 60; i++) go(rec, h + i); assert(rec.start !== null);
+  rec = { start: null }; for (let i = 0; i < 23; i++) go(rec, h + i); go(rec, h + 23, { ok: false }); assert.equal(rec.start, null, 'an incomplete hour starts the count again');
+  assert.equal(go({ start: 1465, days: 1 }, h, { begun: true }).start, 1465, 'a record that has begun is left alone'); }
+console.log('record start: waits for 24 clean hours, then stays put');
 // right after the hour turns the newest price may not be there yet: that hour waits for the next run instead of getting a stale price
 { const clock = { now: (base + 3) * H + 5e3 }, api = exchange(clock), real = api.candles; api.candles = async (c, a, b) => (await real(c, a, b)).filter(x => x.t < (base + 3) * H);
   const o = await L.collect({ api, data: small, state: null, now: clock.now }); assert.deepEqual(o.hours.map(x => x.h), [base, base + 1]); assert.equal(o.stats.held, 1); assert.equal(o.state.last, base + 1);
   clock.now += 40 * 60e3; const o2 = await L.collect({ api, data: small, state: null, now: clock.now }); assert.equal(o2.hours.length, 3); }
 console.log('newest hour without its closing price: held back, not guessed');
+// one line per account on a card: its net change over the 24 hours, from the recorded holdings; what could not be read is never shown as closed
+{ const px = d.price.map(p => p[T]), rows = [...Mx.base].slice(0, 7), HRS = 40, at = T + HRS, usd = x => x * 1e6 / px[0], plan = {       // BTC, in million USD at each hour after the snapshot
+    sells: i => i < 20 ? 16 : i < 22 ? 8 : i < 24 ? 4 : i < 26 ? 2 : 0, opensA: i => i < 25 ? 0 : 5, opensB: i => i < 26 ? 0 : 4, trip: i => i >= 24 && i < 28 ? 3 : 0, gone: i => i < 27 ? 0 : 6,
+    trickle: i => i < 20 ? 6 : i < 21 ? 7.5 : Math.max(5, 7.5 - .2 * (i - 21)), late: i => i < 30 ? -9 : -2 }, name = Object.keys(plan), who = n => d.accounts[rows[name.indexOf(n)]];
+  const unread = (n, i) => n === 'gone' ? i >= 30 : n === 'late' ? i < 22 : false, hand = Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px, fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
+    d.accounts.forEach((_, r) => { const z = rows.indexOf(r); if (z < 0 || unread(name[z], i)) { x.miss.push(r); return; } x.pos[r] = d.coins.map((_, k) => k ? 0 : usd(plan[name[z]](i))); }); return x; });
+  const Mh = E.extend(M, hand), card = S.advise(Mh, at).cards.find(c => c.coin === 'BTC'), line = n => card.facts.filter(f => f.who === who(n)), all = JSON.stringify(card);
+  assert.equal(E.signals(Mh).filter(s => s.k === 0 && s.i >= at - 24 && s.kind === 'cut' && s.j === rows[0]).length, 4, 'one seller sets off four signals');
+  for (const n of name) assert(line(n).length <= 1, n + ' has more than one line');
+  assert.equal(line('sells')[0].text, '平掉 1,600 萬美元的多單'); assert.equal(line('opensA')[0].text, '新開多單 500 萬美元');
+  assert.equal(line('trip').length, 0); assert(card.facts.some(f => /另有 1 個帳戶進出後，24 小時淨變動不到 25 萬美元/.test(f.text)), 'the round trip is folded and counted');
+  assert(/^新開多單 600 萬美元（這是 .* 最後讀到的倉位，之後讀不到，不代表已平倉）$/.test(line('gone')[0].text), line('gone')[0].text);
+  assert(/^空單由 900 萬美元減到 200 萬美元（從 .* 才讀得到）$/.test(line('late')[0].text), line('late')[0].text);
+  // sales too small to be events still count: the last large change was an add, the account ended smaller. It is the sixth by size, past the five lines shown, so read the tally
+  assert(all.includes('6 個大戶照 24 小時淨變動各算一票：4 個偏多、2 個偏空') && card.more === 1, all);
+  assert(!/減倉/.test(card.why), 'three of six accounts reduced: not mostly reducing, although most of the signals are cuts');
+  // alone it is shown, with its net change; and a position is valued at the price now, so a falling price is not a sale
+  const alone = E.extend(M, hand.map(x => ({ ...x, miss: d.accounts.map((_, r) => r).filter(r => r !== rows[5] || x.miss.includes(r)) }))), one = S.advise(alone, at).cards.find(c => c.coin === 'BTC');
+  assert.equal(one.facts.find(f => f.who === who('trickle')).text, '多單由 600 萬美元減到 500 萬美元');
+  const half = E.extend(M, hand.map((x, q) => ({ ...x, px: px.map((v, k) => k ? v : v * (1 - .05 * Math.max(0, q - 25) / 15)), miss: d.accounts.map((_, r) => r).filter(r => r !== rows[1]) }))), cheap = S.advise(half, at).cards.find(c => c.coin === 'BTC');
+  assert.equal(cheap.facts.find(f => f.who === who('opensA')).text, '新開多單 475 萬美元'); }
+console.log('cards: one line per account, round trips folded, unread is not closed');

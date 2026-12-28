@@ -3,7 +3,7 @@ name: update-live
 # and the daily public record to the `live-data` branch. Read-only on the exchange: no keys, no orders.
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '37 * * * *'     # only restarts a broken chain: GitHub often starts scheduled runs hours late, so each run starts the next one (job `next`)
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 90
     env:
       # Only main writes the real branch and counts as the public record. Any other ref is a test and writes elsewhere.
       DATA_BRANCH: ${{ github.ref == 'refs/heads/main' && 'live-data' || 'live-data-test' }}
@@ -50,6 +50,7 @@ jobs:
             git -C live-data push -q origin "$DATA_BRANCH"
           }
           for round in $(seq 1 60); do
+            [ "$SECONDS" -gt 2700 ] && break            # leave the rest to the next run rather than hold it up
             node scripts/update-live.js --out live-data --minutes 20 ${{ github.ref == 'refs/heads/main' && '--official' || '--record-from 1417' }} | tee run.log
             cat run.log >> all.log
             push
@@ -87,3 +88,27 @@ jobs:
           git -C live-data add -- record
           git -C live-data commit -qm "record: $(date -u +%FT%H:%MZ)"
           git -C live-data push -q origin "$DATA_BRANCH"
+
+  # Waits for minute 7 of the next hour and starts the next run. The concurrency group keeps this to one chain.
+  # To stop it, disable the workflow in the Actions tab; after enabling it again, run it once by hand.
+  next:
+    needs: update
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    permissions:
+      actions: write
+    steps:
+      - name: Start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wait=$(( (4020 - $(date +%s) % 3600) % 3600 ))
+          [ "$wait" -lt 60 ] && wait=$((wait + 3600))
+          echo "next run in $wait seconds"
+          sleep "$wait"
+          for try in 1 2 3 4 5; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/update-live.yml/dispatches" -f ref=main && exit 0
+            sleep 60
+          done
+          exit 1

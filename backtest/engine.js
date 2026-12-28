@@ -59,6 +59,7 @@ export function extend(M, hours, base = M.base) {
   // holdings come whole (an array) the first time an account is read, afterwards only the coins that changed ({ coin index: size })
   const take = x => { for (const r in x.pos || {}) { const v = x.pos[r]; if (Array.isArray(v)) pos[r] = v; else if (pos[r]) { pos[r] = pos[r].slice(); for (const k in v) pos[r][k] = v[k]; } } for (const r in x.eq || {}) eq[r] = x.eq[r][0]; };
   if (seam) { take(seam); for (let k = 0; k < K; k++) if (seam.fd) d.funding[k][T0] = seam.fd[k]; was = pos.slice(); }
+  const held = [was];     // coins held per account at the end of hour heldFrom + n; null = not read, which is not the same as flat
   add.forEach((x, n) => {
     const i = T0 + n, miss = new Set(x.miss || []), now = new Array(rows).fill(null); take(x);
     for (let k = 0; k < K; k++) { d.price[k][i + 1] = x.px[k]; d.funding[k][i + 1] = x.fd[k]; d.long[k][i] = 0; d.short[k][i] = 0; }
@@ -77,10 +78,10 @@ export function extend(M, hours, base = M.base) {
       }
     }
     for (let k = 0; k < K; k++) d.flow[k][i] = sig4(flow[k] / 1e3);
-    was = now;
+    was = now; held.push(now);
   });
   d.events.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-  return Object.assign(finish(d, A, known, W), { base, liveHours: add.length, waiting: hours.filter(x => !x.seam && x.h >= start + add.length).length });
+  return Object.assign(finish(d, A, known, W), { base, held, heldFrom: T0 - 1, liveHours: add.length, waiting: hours.filter(x => !x.seam && x.h >= start + add.length).length });
 }
 
 // Sharpe-like score of each account from the `look` days before hour i; -Infinity when the history is incomplete or mostly flat
