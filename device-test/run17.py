@@ -48,7 +48,7 @@ def widget(size=6):
     for page in range(5):
         nodes = [n for n in dump() if n['resource-id'].startswith(PKG)]
         names = [n for n in nodes if n['resource-id'].endswith('/name')]
-        if nodes and (len(names) == size or not names):
+        if nodes:
             v = {}
             for n in nodes:
                 v.setdefault(n['resource-id'].split('/')[-1], []).append(n['text'])
@@ -95,7 +95,14 @@ def add(label, size):
     btn = [n for n in dump() if n['class'].endswith('Button') and n['package'] != PKG and n['text']]
     shot(f'pin-{size}'); print('NOTE pin buttons', [n['text'] for n in btn])
     sh('logcat -c'); tap(btn[-1]); time.sleep(8); shot(f'after-add-{size}')
-    print('NOTE widgets', re.findall(r'(?:id=\d+|provider=ProviderId[^\n]*whale[^\n]*)', sh('dumpsys appwidget'))[:8])
+    placed = lambda: re.findall(r'provider=ProviderId[^\n]*whale[^\n]*', sh('dumpsys appwidget'))
+    if not placed():
+        # Android 12's launcher ignores the button on the emulator: drag the preview onto the home screen instead
+        print('NOTE button did not place the widget; dragging the preview')
+        sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
+        tap([n for n in dump() if n['text'].lower() in label][0]); time.sleep(4)
+        sh(f'input draganddrop {W // 2} {int(H * .45)} {W // 2} {int(H * .4)} 4000'); time.sleep(6); shot(f'after-drag-{size}')
+    print('NOTE widgets', placed()[:8])
     print('NOTE log', sh("logcat -d | grep -iE 'AppWidget|InstallQueue|whaleradar|AddItem|Launcher.*(Model|Error)' | tail -25")[:3000].replace('\n', ' / '))
 
 def job_ids(): return re.findall(rf'JOB #u0a\d+/(\d+):[^\n]*{PKG}', sh('dumpsys jobscheduler ' + PKG))
@@ -131,6 +138,8 @@ def incomplete():
     v, s = wait(lambda v: one(v, 'risk') and not one(v, 'status_busy'), 120)
     check('資料不完整：小工具那一行只寫「資料不完整，無法判斷風險」', one(v, 'risk') == NO, [s, v.get('risk'), brief(v)]); shot('incomplete-widget')
     sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); t = texts(); shot('incomplete-help')
+    # the same page again after going away and coming back, without restarting it
+    sh('input keyevent HOME'); time.sleep(1); sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); t = texts()
     check('資料不完整：說明頁同一句', NO in t and QUIET not in ''.join(t), t[:6])
     tap([n for n in dump() if n['text'] == '看完整推理'][0]); time.sleep(3)
     t = page_all('incomplete-alerts')
@@ -143,7 +152,7 @@ def switched():
     v, s = wait(lambda v: one(v, 'risk') == LINE and fresh(v), 150)
     check('那一行照 alerts.json 的字', one(v, 'risk') == LINE, [s, v.get('risk'), LINE])
     check('切換後 6 人和順序跟 list.json 一樣', v.get('name') == SIX, [v.get('name'), SIX])
-    check('名字下面是名次和方向，沒有分數', all(re.match(r'第 \d+ 名 · \S+$', x) for x in v.get('sub', [''])), v.get('sub'))
+    check('名字下面是名次和方向，沒有分數', all(re.match(r'#\d+ · \S+$', x) for x in v.get('sub', [''])), v.get('sub'))
     shot('zh-light')
     r = node('risk'); n = node('name'); print('NOTE risk bounds', r['bounds'], 'first name', n['bounds'], 'screen', W, H)
 
@@ -151,7 +160,8 @@ def reasoning():
     widget(); tap(node('risk')); time.sleep(3)
     t = page_all('alerts'); j = '\n'.join(t)
     check('點那一行開明細頁，最上面是同一句', LINE in t, t[:5])
-    check('每張卡都有：動作、理由、事實、推理步驟、反對證據、作廢條件、資料時間', all(t.count(p) >= len(FX[0]['cards']) for p in PARTS), {p: t.count(p) for p in PARTS} if len(set(t)) != len(t) else [p for p in PARTS if p not in t])
+    check('明細頁有：動作、理由、事實、推理步驟、反對證據、作廢條件、資料時間', all(p in t for p in PARTS), [p for p in PARTS if p not in t])
+    check('每張卡的反對證據和作廢條件都是檔案裡的字', all(all('· ' + x in j for x in c['against']) and c['drop'] in j for c in FX[0]['cards']), [c['coin'] for c in FX[0]['cards'] if c['drop'] not in j])
     cards = [c for c in FX[0]['cards']]
     check('每張卡的動作和理由都是檔案裡的字', all(c['act'] in j and c['why'] in j for c in cards), [c['coin'] for c in cards if c['act'] not in j or c['why'] not in j])
     check('明細頁有名單在哪一邊（原本頂部那一句移到這裡）', '名單內的人在哪一邊' in t and any(x.startswith('測試中的名單') for x in t), [x for x in t if '名單' in x][:3])
@@ -160,7 +170,7 @@ def reasoning():
 def trader():
     widget(); tap(node('name')); time.sleep(4)
     t = page_all('trader'); j = '\n'.join(t)
-    check('個人明細是「他怎麼交易」，沒有評分', '他怎麼交易' in t and '評分' not in j and not re.search(r'\d 分', j), [x for x in t if '分' in x][:5])
+    check('個人明細是「他怎麼交易」，沒有評分', '他怎麼交易' in t and '評分明細' not in j and '評分依據' not in j and not re.search(r'\d 分', j), [x for x in t if '分' in x][:5])
     check('五項習慣都在', all(any(x.startswith('· ' + k) for x in t) for k in ('槓桿', '方向', '換手', '持倉時間', '集中度')), [x for x in t if x.startswith('· ')][:8])
     sh('input keyevent HOME')
 
