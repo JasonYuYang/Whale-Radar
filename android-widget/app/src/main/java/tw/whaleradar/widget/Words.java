@@ -47,18 +47,21 @@ abstract class Words {
     /** 名單切換後名字下面那行：名次和方向，沒有分數。 */
     abstract String place(String place, String side);
 
-    /** list.json 的方向（中文）換成這個語言。 */
-    abstract String sideLabel(String label);
+    /** 名單寫的方向，用這個語言怎麼說。 */
+    abstract String sideLabel(Side side);
 
     /** 標題列：名單是哪一天選的；太久沒更新就寫出來。 */
     abstract String listed(String date, boolean old);
 
     abstract String scorable(String pool, String total);
 
-    /** 名單內的人各在哪一邊：{偏多, 偏空, 已對沖或空倉, 方向不明}。 */
-    abstract String sides(int[] n);
+    /** 名單內的人各在哪一邊。 */
+    abstract String sides(Board.Tally n);
 
-    /** 最上面那一行風險。中文照檔案的字；英文照代碼寫，不認得的代碼照檔案的字。 */
+    /** 資料不完整時，最上面那一行固定寫這一句；不能寫成「沒有新的風險警示」。 */
+    abstract String incomplete();
+
+    /** 最上面那一行風險。中文照檔案的字；英文照代碼寫，不認得的代碼照檔案的字。資料不完整一律是 incomplete()。 */
     abstract String risk(Live.Line line);
 
     /** 一張建議卡的種類。 */
@@ -66,8 +69,8 @@ abstract class Words {
 
     abstract String stale(String when);
 
-    /** 高度不夠放三行時，分數和「舊」的時間併成一行（名次看行的順序就知道）。 */
-    abstract String scoreAndStale(String score, String stale);
+    /** 只寫分數（高度不夠放三行時，和「舊」的時間併成一行用；名次看行的順序就知道）。 */
+    abstract String score(String score);
 
     /** 一行字的高度是字級的幾倍；中文字比較高。 */
     abstract float lineHeight();
@@ -124,13 +127,24 @@ abstract class Words {
         @Override String noDataYet() { return "尚未讀到資料"; }
         @Override String sub(String rank, String score) { return "#" + rank + " · " + score + " 分"; }
         @Override String place(String place, String side) { return "#" + place + " · " + side; }
-        @Override String sideLabel(String label) { return label; }
+        @Override String sideLabel(Side side) {
+            switch (side) {
+                case LONG: return "偏多";
+                case SHORT: return "偏空";
+                case NET_LONG: return "淨多";
+                case NET_SHORT: return "淨空";
+                case HEDGED: return "已對沖";
+                case FLAT: return "空倉";
+                default: return "方向不明";
+            }
+        }
         @Override String listed(String date, boolean old) { return date + " 名單" + (old ? " 舊" : ""); }
         @Override String scorable(String pool, String total) { return pool + "/" + total + " 可評分"; }
-        @Override String sides(int[] n) {
-            return "測試中的名單 " + (n[0] + n[1] + n[2] + n[3]) + " 人：偏多 " + n[0] + "・偏空 " + n[1] + "・已對沖或空倉 " + n[2] + (n[3] > 0 ? "・方向不明 " + n[3] : "");
+        @Override String sides(Board.Tally n) {
+            return "測試中的名單 " + n.total() + " 人：偏多 " + n.longs + "・偏空 " + n.shorts + "・已對沖或空倉 " + n.flat + (n.unknown > 0 ? "・方向不明 " + n.unknown : "");
         }
-        @Override String risk(Live.Line line) { return line.text; }
+        @Override String incomplete() { return "資料不完整，無法判斷風險"; }
+        @Override String risk(Live.Line line) { return line.code == Live.Code.INCOMPLETE ? incomplete() : line.text; }
         @Override String cardKind(String code) {
             switch (code) {
                 case "risk": return "急跌";
@@ -146,7 +160,7 @@ abstract class Words {
             }
         }
         @Override String stale(String when) { return "舊 " + when; }
-        @Override String scoreAndStale(String score, String stale) { return score + " 分 · " + stale; }
+        @Override String score(String score) { return score + " 分"; }
         @Override float lineHeight() { return 1.48f; }
         @Override String side(boolean isLong) { return isLong ? "做多" : "做空"; }
         @Override String noPosition() { return "空倉"; }
@@ -185,27 +199,28 @@ abstract class Words {
         @Override String noDataYet() { return "No data yet"; }
         @Override String sub(String rank, String score) { return "#" + rank + " · Score " + score; }
         @Override String place(String place, String side) { return "#" + place + " · " + side; }
-        @Override String sideLabel(String label) {
-            switch (label) {
-                case "偏多": return "Long";
-                case "偏空": return "Short";
-                case "淨多": return "Net long";
-                case "淨空": return "Net short";
-                case "已對沖": return "Hedged";
-                case "空倉": return "Flat";
+        @Override String sideLabel(Side side) {
+            switch (side) {
+                case LONG: return "Long";
+                case SHORT: return "Short";
+                case NET_LONG: return "Net long";
+                case NET_SHORT: return "Net short";
+                case HEDGED: return "Hedged";
+                case FLAT: return "Flat";
                 default: return "Side unknown";
             }
         }
         @Override String listed(String date, boolean old) { return date + " list" + (old ? " · old" : ""); }
         @Override String scorable(String pool, String total) { return pool + "/" + total + " scorable"; }
-        @Override String sides(int[] n) {
-            return "List under test, " + (n[0] + n[1] + n[2] + n[3]) + " accounts: " + n[0] + " long, " + n[1] + " short, " + n[2] + " hedged or flat" + (n[3] > 0 ? ", " + n[3] + " unknown" : "");
+        @Override String sides(Board.Tally n) {
+            return "List under test, " + n.total() + " accounts: " + n.longs + " long, " + n.shorts + " short, " + n.flat + " hedged or flat" + (n.unknown > 0 ? ", " + n.unknown + " unknown" : "");
         }
+        @Override String incomplete() { return "Data incomplete, risk cannot be judged"; }
         @Override String risk(Live.Line line) {
             switch (line.code) {
-                case "incomplete": return "Data incomplete, risk cannot be judged";
-                case "none": return "No new risk warning today";
-                case "risk": {
+                case INCOMPLETE: return incomplete();
+                case NONE: return "No new risk warning today";
+                case RISK: {
                     StringBuilder b = new StringBuilder("Sharp fall: ");
                     for (int i = 0; i < line.coins.size() && i < 2; i++) b.append(i == 0 ? "" : ", ").append(line.coins.get(i));
                     if (line.coins.size() > 2) b.append(" and ").append(line.coins.size() - 2).append(" more");
@@ -229,7 +244,7 @@ abstract class Words {
             }
         }
         @Override String stale(String when) { return "Stale " + when; }
-        @Override String scoreAndStale(String score, String stale) { return "Score " + score + " · " + stale; }
+        @Override String score(String score) { return "Score " + score; }
         @Override float lineHeight() { return 1.22f; }
         @Override String side(boolean isLong) { return isLong ? "Long" : "Short"; }
         @Override String noPosition() { return "No position"; }

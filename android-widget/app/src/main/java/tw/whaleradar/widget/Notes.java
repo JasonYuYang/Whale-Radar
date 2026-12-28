@@ -92,23 +92,33 @@ final class Notes {
         return b.toString();
     }
 
-    /** 明細頁上不帶評價的事實。 */
+    /** 明細頁上不帶評價的事實：帳面、持倉時間、交易紀錄。 */
     static List<String> facts(JSONObject info, ZoneId zone, Words w) {
-        return facts(info, zone, w, true);
+        List<String> out = book(info, w);
+        String hold = medianHold(info, w.zh());
+        if (hold != null) out.add((w.zh() ? "持倉時間中位數 " : "Median holding time ") + hold);
+        out.addAll(record(info, zone, w));
+        return out;
+    }
+
+    /** 持倉時間的中位數和它根據幾筆交易；兩三筆交易的中位數沒有意義，不夠就是 null。 */
+    private static String medianHold(JSONObject info, boolean zh) {
+        if (info == null || info.isNull("holdHours") || info.optInt("trips") < MIN_TRIPS_FOR_STYLE) return null;
+        return span(info.optDouble("holdHours"), zh) + (zh ? "（" + info.optInt("trips") + " 筆完整交易）" : " (" + info.optInt("trips") + " round trips)");
     }
 
     /**
      * 他怎麼交易：槓桿、方向、換手、持倉時間、集中度。都是 list.json 裡的數字，這裡不算新的。
      * 這是習慣，不是成績，所以不寫好壞。
      *
-     * @param row  list.json 的一列
+     * @param e    名單裡的這個人；查不到就是 null（什麼都不寫）
      * @param side 這一行要寫的方向（已換成這個語言）
      */
-    static List<String> habits(JSONObject row, String side, ZoneId zone, Words w) {
+    static List<String> habits(Board.Entry e, String side, ZoneId zone, Words w) {
         List<String> out = new ArrayList<>();
-        if (row == null) return out;
+        if (e == null) return out;
         boolean zh = w.zh();
-        JSONObject info = row.optJSONObject("info");
+        JSONObject row = e.file, info = e.info();
         if (row.isNull("lev")) {
             out.add(zh ? "槓桿：算不出來（這一小時讀不到他的倉位，或他的淨值太久沒讀到）" : "Leverage: not known (positions unread this hour, or equity not read for too long)");
         } else {
@@ -122,12 +132,9 @@ final class Notes {
         out.add(row.isNull("turn") ? (zh ? "換手：還沒有足夠的紀錄" : "Turnover: not enough records yet")
                 : (zh ? "換手：最近 " + row.optInt("turnDays") + " 天平均每天約淨值的 " + num(row.optDouble("turn")) + " 倍"
                 : "Turnover: about " + num(row.optDouble("turn")) + "× equity a day over the last " + row.optInt("turnDays") + " days"));
-        if (info != null && !info.isNull("holdHours") && info.optInt("trips") >= MIN_TRIPS_FOR_STYLE) {
-            out.add((zh ? "持倉時間：中位數 " : "Holding time: median ") + span(info.optDouble("holdHours"), zh)
-                    + (zh ? "（" + info.optInt("trips") + " 筆完整交易）" : " (" + info.optInt("trips") + " round trips)"));
-        } else {
-            out.add(zh ? "持倉時間：完整交易太少，不寫" : "Holding time: too few round trips to say");
-        }
+        String hold = medianHold(info, zh);
+        out.add(hold != null ? (zh ? "持倉時間：中位數 " : "Holding time: median ") + hold
+                : zh ? "持倉時間：完整交易太少，不寫" : "Holding time: too few round trips to say");
         JSONObject top = info == null ? null : info.optJSONObject("top");
         double gross = info == null ? 0 : info.optDouble("gross", 0);
         if (top != null && gross > 0) {
@@ -139,8 +146,8 @@ final class Notes {
         return out;
     }
 
-    /** @param withHolding 要不要寫持倉時間（「他怎麼交易」已經寫了就不重複） */
-    static List<String> facts(JSONObject info, ZoneId zone, Words w, boolean withHolding) {
+    /** 帳面：淨值、所有倉位合計和淨方向、成交紀錄接不上的地方。 */
+    static List<String> book(JSONObject info, Words w) {
         List<String> out = new ArrayList<>();
         if (info == null) return out;
         boolean zh = w.zh();
@@ -157,16 +164,19 @@ final class Notes {
             if (other > 0) s += zh ? "（其中 " + w.money(other) + " 在主市場以外，小工具那一行看不到）" : " (" + w.money(other) + " of it outside the main market, not shown on the widget row)";
             out.add(s);
         }
-        int trips = info.optInt("trips");
         int gaps = info.optInt("gaps");
         if (gaps > 0) out.add(zh ? "成交紀錄有 " + gaps + " 處接不上（多半是 TWAP 單，API 不放在一起）；那幾段不算進下面的持倉時間、勝率和加倉"
                 : gaps + " breaks in the fill history (mostly TWAP orders); those stretches are left out of holding time, win rate and adds");
-        // 兩三筆交易的中位數沒有意義
-        if (withHolding && !info.isNull("holdHours") && trips >= MIN_TRIPS_FOR_STYLE) {
-            String s = (zh ? "持倉時間中位數 " : "Median holding time ") + span(info.optDouble("holdHours"), zh)
-                    + (zh ? "（" + trips + " 筆完整交易）" : " (" + trips + " round trips)");
-            out.add(s);
-        }
+        return out;
+    }
+
+    /** 交易紀錄：主要做哪些幣、勝率、最大單筆虧損、停損單、名次變化、成交涵蓋的期間。 */
+    static List<String> record(JSONObject info, ZoneId zone, Words w) {
+        List<String> out = new ArrayList<>();
+        if (info == null) return out;
+        boolean zh = w.zh();
+        double gross = info.optDouble("gross", 0);
+        int trips = info.optInt("trips");
         JSONArray coins = info.optJSONArray("coins");
         if (coins != null && coins.length() > 0) {
             StringBuilder b = new StringBuilder(zh ? "主要做 " : "Mostly trades ");
@@ -202,9 +212,12 @@ final class Notes {
         return out;
     }
 
-    /** 小工具頂部那一句：榜上的人是不是同一個方向。沒有資料就是空字串。 */
-    static String consensus(JSONObject rank, Words w) {
-        JSONObject c = rank == null ? null : rank.optJSONObject("consensus");
+    /**
+     * 榜上的人是不是同一個方向。沒有資料就是空字串。
+     *
+     * @param c 排名檔的 consensus
+     */
+    static String consensus(JSONObject c, Words w) {
         if (c == null || c.optInt("size") == 0) return "";
         boolean zh = w.zh();
         int size = c.optInt("size"), l = c.optInt("long"), s = c.optInt("short"), n = c.optInt("coinCount");

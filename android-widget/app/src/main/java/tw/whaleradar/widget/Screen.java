@@ -29,10 +29,8 @@ final class Screen {
         String name, sub, stale = "";
         /** 跟單前要知道的警示，例如「對沖 95% · 逆勢加倉」；沒有就是空字串。 */
         String tag = "";
-        /** 分數本身（名單切換後是方向），給擠的時候併行用；併行之後 sub 整行用「舊」的顏色。 */
-        String score;
-        /** 名單切換後這一行沒有分數。 */
-        boolean listed;
+        /** sub 去掉名次剩下的那一段（分數，或名單寫的方向）：高度不夠時和「舊」併成一行用；併行之後 sub 整行用「舊」的顏色。 */
+        String brief;
         boolean subStale;
         /** 金額，或「空倉」「讀不到」。 */
         String value = "";
@@ -55,85 +53,111 @@ final class Screen {
     boolean rankDateRed;
     /** 沒有任何一行可顯示時，中間的那句話。 */
     String message = "";
-    /** 最上面那一行風險；從來沒讀過 alerts.json 就是空字串。字來自檔案，這裡不判斷。 */
+    /** 最上面那一行風險：只在這裡算一次，小工具、說明頁、推理頁都用這一份。 */
+    static final class RiskLine {
+        final Live.Line line;
+        /** 那一句話本身。 */
+        final String text;
+        /** 小工具上的一行：那一句話，這次沒讀到新的就再加上「舊」和資料時間。 */
+        final String shown;
+        /** 要不要用警示的顏色（資料不完整、或有風險）。 */
+        final boolean warn;
+
+        private RiskLine(Live.Line line, long now, ZoneId zone, Words w) {
+            this.line = line;
+            text = w.risk(line);
+            shown = text + (line.old && line.dataTime > 0 ? " · " + w.stale(when(line.dataTime, now, zone, w)) : "");
+            warn = line.warn();
+        }
+    }
+
+    /** @return 從來沒讀過 alerts.json 就是 null（不顯示）。字來自檔案，這裡不判斷 */
+    static RiskLine riskLine(JSONObject savedAlerts, long now, ZoneId zone, Words w) {
+        Live.Line line = Live.line(savedAlerts, now);
+        return line == null ? null : new RiskLine(line, now, zone, w);
+    }
+
+    /** 最上面那一行風險；從來沒讀過 alerts.json 就是 null。 */
+    RiskLine riskLine;
+    /** riskLine 的 shown 和 warn；沒有那一行就是空字串。 */
     String risk = "";
-    /** 那一行要不要用警示的顏色（資料不完整、或有風險）。 */
     boolean riskWarn;
     /** 榜上的人是不是同一個方向（放在明細頁）；沒有這項資料就是空字串。 */
     String consensus = "";
     final List<Row> rows = new ArrayList<>();
 
-    static Screen of(JSONObject s, long now, int maxRows, boolean busy, ZoneId zone, Words w) {
+    static Screen of(Store.View s, long now, int maxRows, boolean busy, ZoneId zone, Words w) {
         Screen v = new Screen();
-        v.failed = s.optBoolean("failed");
+        v.failed = s.failed();
         v.busy = busy;
-        long readAt = s.optLong("readAt");
-        v.read = readAt > 0 ? w.read(when(readAt, now, zone, w)) : w.notReadYet();
+        v.read = s.readAt() > 0 ? w.read(when(s.readAt(), now, zone, w)) : w.notReadYet();
 
-        Live.Line line = Live.line(s.optJSONObject("alerts"), now);
-        if (line != null) {
-            v.risk = w.risk(line) + (line.old && line.dataTime > 0 ? " · " + w.stale(when(line.dataTime, now, zone, w)) : "");
-            v.riskWarn = !"none".equals(line.code);
+        v.riskLine = riskLine(s.alerts, now, zone, w);
+        if (v.riskLine != null) {
+            v.risk = v.riskLine.shown;
+            v.riskWarn = v.riskLine.warn;
         }
-        JSONObject rank = s.optJSONObject("rank");
-        boolean listed = Live.listMode(s);
-        if (listed) {
+        Board board = s.board;
+        if (board == null) {
+            v.rankRest = s.tried() ? w.rankingUnavailable() : "";
+        } else if (board.source == Board.Source.LIST) {
             // 名單切換後：選人的日期、可評分的人數；名單太久沒更新、或這次沒讀到，日期那一段是紅的
-            long at = parseInstant(rank.optString("rankedAt")), data = parseInstant(rank.optString("dataTime"));
-            v.rankDateRed = now - data > Live.LIST_OLD_MS || !rank.optBoolean("fresh");
-            v.rankDate = w.listed(w.md(at, zone), v.rankDateRed);
-            v.rankRest = w.scorable(str(rank, "ranked"), str(rank, "total"));
-        } else if (rank == null) {
-            v.rankRest = s.optLong("trySeq") > 0 ? w.rankingUnavailable() : "";
+            v.rankDateRed = now - board.dataTime > Live.LIST_OLD_MS || !board.fresh;
+            v.rankDate = w.listed(w.md(board.at, zone), v.rankDateRed);
+            v.rankRest = w.scorable(board.pool, board.total);
+            v.consensus = w.sides(board.tally());
         } else {
-            long rankedAt = parseInstant(rank.optString("rankedAt"));
-            if (rankedAt > 0) {
-                v.rankDateRed = now - rankedAt > EXPIRE_MS;
-                v.rankDate = w.ranking(w.md(rankedAt, zone), v.rankDateRed);
+            if (board.at > 0) {
+                v.rankDateRed = now - board.at > EXPIRE_MS;
+                v.rankDate = w.ranking(w.md(board.at, zone), v.rankDateRed);
             } else {
                 // 日期看不懂就不能當成新的
                 v.rankDateRed = true;
                 v.rankDate = w.rankingDateUnknown();
             }
-            v.rankRest = str(rank, "ranked") + "/" + str(rank, "total");
+            v.rankRest = board.pool + "/" + board.total;
+            v.consensus = Notes.consensus(board.consensus, w);
         }
 
-        v.consensus = listed ? w.sides(Live.sides(s)) : Notes.consensus(rank, w);
-        JSONArray board = Store.board(s);
-        JSONObject addrs = s.optJSONObject("addr");
-        for (int i = 0; board != null && i < board.length() && v.rows.size() < maxRows; i++) {
-            JSONObject e = board.optJSONObject(i);
-            if (e == null) continue;
-            String address = Store.address(e);
-            Row r = row(e, address.isEmpty(), addrs == null ? null : addrs.optJSONObject(address), zone, w, listed);
-            r.address = address;
-            JSONObject d = Store.detail(s, address);
-            r.tag = Notes.tag(d == null ? null : d.optJSONObject("info"), w);
+        for (int i = 0; board != null && i < board.shown.size() && v.rows.size() < maxRows; i++) {
+            Board.Entry e = board.shown.get(i);
+            Row r = row(e, s.account(e.address), zone, w);
+            Board.Entry d = board.detail(e.address);
+            r.tag = Notes.tag(d == null ? null : d.info(), w);
             v.rows.add(r);
         }
         if (v.rows.isEmpty()) {
-            v.message = busy ? w.updating() : rank != null ? w.emptyBoard()
-                    : s.optLong("trySeq") > 0 ? w.rankingUnavailable() : w.noDataYet();
+            v.message = busy ? w.updating() : board != null ? w.emptyBoard()
+                    : s.tried() ? w.rankingUnavailable() : w.noDataYet();
         }
         return v;
     }
 
-    private static Row row(JSONObject e, boolean noAddress, JSONObject a, ZoneId zone, Words w, boolean listed) {
-        Row r = new Row();
-        // 名次、名字、分數照排名檔顯示
-        r.name = str(e, "name");
-        JSONObject pos = a == null ? null : a.optJSONObject("pos");
-        r.listed = listed;
-        if (listed) {
-            // 沒有總分：名次，和所有市場的多空、現貨相抵後的淨方向
-            r.score = w.sideLabel(sideOnRow(e.optJSONObject("side"), pos));
-            r.sub = w.place(str(e, "rank"), r.score);
-        } else {
-            r.score = str(e, "score");
-            r.sub = w.sub(str(e, "rank"), r.score);
-        }
+    /** 主市場最大倉是不是做多；沒有倉位（或沒讀到）是 null。 */
+    static Boolean topLong(JSONObject pos) {
+        return pos == null || pos.optInt("n") == 0 ? null : "L".equals(pos.optString("side"));
+    }
 
-        if (noAddress) {
+    /** 名字下面那一行去掉名次剩下的：排名檔是分數；名單沒有總分，是所有市場的多空、現貨相抵後的淨方向。 */
+    static String brief(Board.Entry e, JSONObject pos, Words w) {
+        return e.side == null ? w.score(e.score) : w.sideLabel(e.side.beside(topLong(pos)));
+    }
+
+    /** 名字下面那一行：名次，和分數或方向。 */
+    static String sub(Board.Entry e, JSONObject pos, Words w) {
+        return e.side == null ? w.sub(e.rank, e.score) : w.place(e.rank, brief(e, pos, w));
+    }
+
+    private static Row row(Board.Entry e, JSONObject a, ZoneId zone, Words w) {
+        Row r = new Row();
+        // 名次、名字、分數（或方向）照檔案顯示
+        r.address = e.address;
+        r.name = e.name;
+        JSONObject pos = a == null ? null : a.optJSONObject("pos");
+        r.brief = brief(e, pos, w);
+        r.sub = sub(e, pos, w);
+
+        if (e.address.isEmpty()) {
             // 排名檔這一項沒有地址，沒辦法讀
             r.value = w.unavailable();
         } else if (pos == null) {
@@ -172,24 +196,7 @@ final class Screen {
         return r;
     }
 
-    /**
-     * 這一行要寫的方向。方向算了所有市場和現貨，但這一行的最大倉只有主市場的：
-     * 兩者方向相反時寫「淨多／淨空」，才不會出現「偏空」旁邊是一筆做多的倉位。
-     */
-    static String sideOnRow(JSONObject side, JSONObject pos) {
-        String dir = side == null ? "unknown" : side.optString("dir"), label = side == null ? "方向不明" : side.optString("label");
-        boolean isLong = "long".equals(dir);
-        if ((isLong || "short".equals(dir)) && pos != null && pos.optInt("n") > 0 && "L".equals(pos.optString("side")) != isLong) {
-            return isLong ? "淨多" : "淨空";
-        }
-        return label;
-    }
-
     // ---- 文字格式 ----
-
-    private static String str(JSONObject o, String key) {
-        return o.isNull(key) ? "" : String.valueOf(o.opt(key));
-    }
 
     private static ZonedDateTime local(long ms, ZoneId zone) {
         return Instant.ofEpochMilli(ms).atZone(zone);
