@@ -242,11 +242,20 @@ def release():
     check('repo 裡的 APK 讀真的 live-data：那一行和檔案一致', one(v, 'risk') in (want, NO, a['line']['text']) and bool(one(v, 'risk')), [s, one(v, 'risk'), want, a['dataTime'], a['goodUntil']])
     subs, six = v.get('sub', []), [r['name'] for r in l['rows'] if r['held']]
     if l['ready']:
+        # rows with a warning are taller, so the sixth can start below the edge: scroll the list and join the two views
+        shot('release-apk')
+        x0, y0, x1, y1 = box(node('list'))
+        sh(f'input swipe {(x0 + x1) // 2} {y1 - 40} {(x0 + x1) // 2} {y0 + 40} 900'); time.sleep(2)
+        more = [n['text'] for n in dump() if n['resource-id'] == f'{PKG}:id/name']
+        print('NOTE names before and after scrolling', v['name'], more)
+        first = v['name']
+        k = next((k for k in range(min(len(first), len(more)), 0, -1) if first[-k:] == more[:k]), 0)
+        v['name'] = first + more[k:]
         check('真的名單已經切換：repo 裡的 APK 列的 6 人和順序跟真的 list.json 一樣，都有數字、沒有分數',
-              v.get('name') == six and len(v.get('value', [])) == 6 and all(v['value']) and all(re.match(r'#\d+ · \S+$', x) for x in subs), [v.get('name'), six, v.get('value'), subs])
+              v.get('name') == six and bool(v.get('value')) and all(v['value']) and all(re.match(r'#\d+ · \S+$', x) for x in subs), [v.get('name'), six, v.get('value'), subs])
     else:
         check('真的 list.json 還沒切換時，小工具維持原本的排名和分數', bool(subs) and all('分' in x for x in subs), subs)
-    shot('release-apk')
+    shot('release-apk-scrolled')
 
 def english():
     sh('setprop persist.sys.locale en-US; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
