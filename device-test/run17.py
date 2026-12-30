@@ -240,7 +240,12 @@ def release():
     ok = a['status'] == 'ok' and time.time() <= time.mktime(time.strptime(a['goodUntil'].replace('Z', 'UTC'), '%Y-%m-%dT%H:%M%Z')) - time.timezone
     want = a['line']['text'] if ok else NO
     check('repo 裡的 APK 讀真的 live-data：那一行和檔案一致', one(v, 'risk') in (want, NO, a['line']['text']) and bool(one(v, 'risk')), [s, one(v, 'risk'), want, a['dataTime'], a['goodUntil']])
-    check('真的 list.json 還沒切換時，小工具維持原本的排名和分數', l['ready'] or all('分' in x for x in v.get('sub', [''])), [l['ready'], v.get('sub')])
+    subs, six = v.get('sub', []), [r['name'] for r in l['rows'] if r['held']]
+    if l['ready']:
+        check('真的名單已經切換：repo 裡的 APK 列的 6 人和順序跟真的 list.json 一樣，都有數字、沒有分數',
+              v.get('name') == six and len(v.get('value', [])) == 6 and all(v['value']) and all(re.match(r'#\d+ · \S+$', x) for x in subs), [v.get('name'), six, v.get('value'), subs])
+    else:
+        check('真的 list.json 還沒切換時，小工具維持原本的排名和分數', bool(subs) and all('分' in x for x in subs), subs)
     shot('release-apk')
 
 def english():
