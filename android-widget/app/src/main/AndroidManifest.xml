@@ -24,6 +24,9 @@
         <!-- 點小工具的一行開的明細頁 -->
         <activity android:name=".TraderActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
 
+        <!-- 點最上面那一行風險開的頁：完整推理 -->
+        <activity android:name=".AlertsActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" />
+
         <receiver android:name=".MediumWidget" android:exported="true" android:label="@string/widget_medium">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

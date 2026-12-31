@@ -99,15 +99,15 @@ public class NotesTest {
     @Test
     public void consensusLine() throws Exception {
         JSONObject rank = info("\"consensus\":{\"size\":6,\"long\":1,\"short\":5,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":3}");
-        assertEquals("榜上 6 人：5 人淨做空、1 人淨做多 · 3 人最大倉是做空 BTC", Notes.consensus(rank, Words.ZH));
-        assertEquals("Board of 6: 5 net short, 1 net long · 3 have Short BTC on top", Notes.consensus(rank, Words.EN));
+        assertEquals("榜上 6 人：5 人淨做空、1 人淨做多 · 3 人最大倉是做空 BTC", Notes.consensus(rank.getJSONObject("consensus"), Words.ZH));
+        assertEquals("Board of 6: 5 net short, 1 net long · 3 have Short BTC on top", Notes.consensus(rank.getJSONObject("consensus"), Words.EN));
         assertEquals("榜上 6 人：5 人淨做空、0 人淨做多、1 人沒有淨方向 · 3 人最大倉是做空 BTC",
-                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":0,\"short\":5,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":3}"), Words.ZH));
+                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":0,\"short\":5,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":3}").getJSONObject("consensus"), Words.ZH));
         assertEquals("榜上 6 人：3 人淨做空、0 人淨做多、1 人沒有淨方向、1 人和別人重複不計、1 人讀不到 · 2 人最大倉是做空 BTC",
-                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":0,\"short\":3,\"copies\":1,\"unread\":1,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":2}"), Words.ZH));
+                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":0,\"short\":3,\"copies\":1,\"unread\":1,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":2}").getJSONObject("consensus"), Words.ZH));
         // 只有一個人做的幣不算共識
         assertEquals("榜上 6 人：3 人淨做空、3 人淨做多",
-                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":3,\"short\":3,\"coin\":\"BTC\",\"coinLong\":true,\"coinCount\":1}"), Words.ZH));
+                Notes.consensus(info("\"consensus\":{\"size\":6,\"long\":3,\"short\":3,\"coin\":\"BTC\",\"coinLong\":true,\"coinCount\":1}").getJSONObject("consensus"), Words.ZH));
     }
 
     @Test
@@ -117,7 +117,7 @@ public class NotesTest {
         w.net.ranking = Fakes.ranking(Fakes.A, Fakes.B).replace("\"board\":[",
                 "\"consensus\":{\"size\":2,\"long\":0,\"short\":2,\"coin\":\"BTC\",\"coinLong\":false,\"coinCount\":2},\"all\":[" + e + "],\"board\":[");
         w.update();
-        Screen s = Screen.of(w.store.load(), w.clock.now(), 99, false, Fakes.TAIPEI, Words.ZH);
+        Screen s = Screen.of(w.store.view(), w.clock.now(), 99, false, Fakes.TAIPEI, Words.ZH);
         assertEquals("同 #3 · 歷史總虧", s.rows.get(0).tag);
         assertEquals("", s.rows.get(1).tag);
         assertEquals("榜上 2 人：2 人淨做空、0 人淨做多 · 2 人最大倉是做空 BTC", s.consensus);

@@ -14,31 +14,31 @@
     <string name="main_restricted">Background activity is restricted for this app. The widget will not refresh on its own and ↻ may do nothing. In Settings, change battery usage to Unrestricted or Optimized.</string>
     <string name="main_settings">Open settings</string>
     <string name="s1_name">Sample A</string>
-    <string name="s1_sub">#1 · Score 84</string>
+    <string name="s1_sub">#1 · Long</string>
     <string name="s1_value">$4.20M</string>
     <string name="s1_pill">Long BTC +2</string>
     <string name="s2_name">Sample B</string>
-    <string name="s2_sub">#2 · Score 83</string>
+    <string name="s2_sub">#2 · Short</string>
     <string name="s2_value">$1.80M</string>
     <string name="s2_pill">Short ETH</string>
     <string name="s3_name">Sample C</string>
-    <string name="s3_sub">#3 · Score 81</string>
+    <string name="s3_sub">#3 · Flat</string>
     <string name="s3_value">No position</string>
     <string name="s3_pill"></string>
     <string name="s4_name">Sample D</string>
-    <string name="s4_sub">#4 · Score 69</string>
+    <string name="s4_sub">#4 · Long</string>
     <string name="s4_value">$960K</string>
     <string name="s4_pill">Long SOL +1</string>
     <string name="s5_name">Sample E</string>
-    <string name="s5_sub">#5 · Score 67</string>
+    <string name="s5_sub">#5 · Net short</string>
     <string name="s5_value">$2.60M</string>
     <string name="s5_pill">Short BTC +3</string>
     <string name="s6_name">Sample F</string>
-    <string name="s6_sub">#6 · Score 65</string>
+    <string name="s6_sub">#7 · Long</string>
     <string name="s6_value">$730K</string>
     <string name="s6_pill">Long HYPE</string>
     <string name="help_title">What this is and how to read it</string>
-    <string name="help_what">This is a watch list. It is not a signal and not investment advice.\n\nEvery day about 30 large Hyperliquid accounts are ranked on the last 30 days: steady profit, small drawdown, modest leverage. It tells you who to watch. It does not tell you when to enter or exit.\n\nLimits: 30 days of data is noisy and ranks change often; the score weights were never back-tested; positions on other exchanges or in spot are invisible, so a short you see may be half of a hedge.</string>
+    <string name="help_what">This is a list under test. It is not a signal and not investment advice.\n\nOne fixed rule picks six accounts once a day, at 14:00 UTC, from 288 large Hyperliquid accounts: the last 14 days of daily return divided by its swings, and an account stays until it falls out of the top ten. There is no evidence so far that this list beats picking at random.\n\nWhy 1.7 shows different people: up to 1.6 the widget ranked about 30 accounts on four scores, while the backtest used another rule and another list. Not one account was on both. Now the homepage, the widget and the backtest read the same list. The widget switches to it once the hourly data has been complete for 48 hours in a row; until then it keeps the old ranking, with scores.\n\nLimits: positions on other exchanges are invisible; what you see as a short may be half of a hedge. The line at the top reports price falls that already happened; it does not predict.</string>
     <string name="help_legend_title">What each number means</string>
     <string name="help_use_title">A one-minute routine</string>
     <string name="trader_open">View this account on Hyperliquid</string>
@@ -69,7 +69,7 @@
     <string name="trader_trades_note">Fills on the same day, coin and direction are merged into one line. TWAP fills are not included. At most %1$d fills are read; very active accounts may only be covered for recent days (earliest fill: %2$s).</string>
     <string name="disclaimer">A watch list, not investment advice. Data comes from the public Hyperliquid API; positions on other exchanges are invisible.</string>
     <string name="trader_know">Before you follow</string>
-    <string name="trader_know_none">Not available for this account yet (computed once a day; it appears after ↻ reads a new ranking file).</string>
+    <string name="trader_know_none">Not available for this account yet (it appears after ↻ reads a new file).</string>
     <string name="trader_know_clear">No warning triggered. That does not mean safe, only that the checks below found nothing.</string>
     <string name="trader_know_when">This part is computed once a day, not live. “Open positions” below is live.</string>
     <string name="help_flags_title">Orange text is a warning</string>
@@ -79,19 +79,45 @@
     <string name="help_tile_medium">Smaller, scrolls too</string>
     <string name="help_add_hint">Or long-press the home screen → Widgets → Whale Radar. It updates in the background every 15 minutes.</string>
     <string name="help_demo_tag" formatted="false">95% hedged · Averages down</string>
-    <string name="help_flags_intro">The orange text under a name, and the line at the top of the widget, are things to know before following. Tap the row for the full explanation.</string>
-    <string name="help_flags_note">No orange text does not mean safe, only that these checks found nothing. They are computed once a day, not live.</string>
+    <string name="help_flags_intro">The orange text under a name is something to know before following. Tap the row for the full explanation. The line at the top of the widget is the hourly risk line; tap it for the reasoning.</string>
+    <string name="help_flags_note">No orange text does not mean safe, only that these checks found nothing. For the six on the list they are re-read every hour; for the others when their holdings change or once a day.</string>
+    <string name="trader_know_when_list">This part is read once an hour for the six on the list, and for the others when their recorded holdings change or once a day. “Open positions” below is live.</string>
+    <string name="trader_habits">How he trades</string>
+    <string name="trader_habits_none">Not on the list right now.</string>
+    <string name="trader_habits_note">These are habits, not results. Across the two halves of the test period habits mostly carried over (correlation 0.53 to 0.72); profit did not (−0.20). Leverage above 3× is shown as 3× or more.</string>
+    <string name="alerts_title">Risk, and the reasoning behind it</string>
+    <string name="alerts_open">Open the full reasoning</string>
+    <string name="alerts_never">The hourly risk file has not been read yet. Press ↻ on the widget.</string>
+    <string name="alerts_data">Data time %1$s · good until %2$s</string>
+    <string name="alerts_stale">What follows is from %1$s. It is out of date or incomplete and may not apply now.</string>
+    <string name="alerts_old">The newest file could not be read this time. What follows is from %1$s.</string>
+    <string name="alerts_source">Everything on this page comes from the hourly file; the app adds no judgement of its own. The reasoning is written in Chinese.</string>
+    <string name="alerts_sides">Which side the list is on</string>
+    <string name="alerts_sides_note">Net side after longs, shorts and spot are set against each other. A list often turns together; this is not a warning.</string>
+    <string name="alerts_cards">Notes on each coin</string>
+    <string name="alerts_none">No notes right now.</string>
+    <string name="alerts_act">ACTION</string>
+    <string name="alerts_why">REASON</string>
+    <string name="alerts_facts">FACTS</string>
+    <string name="alerts_more">and %1$d more accounts</string>
+    <string name="alerts_steps">REASONING</string>
+    <string name="alerts_pass">Passes the bar: </string>
+    <string name="alerts_fail">Does not pass the bar: </string>
+    <string name="alerts_against">EVIDENCE AGAINST</string>
+    <string name="alerts_drop">NO LONGER HOLDS WHEN</string>
+    <string name="alerts_until">%1$s, or after %2$s</string>
+    <string name="alerts_time">DATA TIME</string>
     <string-array name="help_legend">
         <item>Account|Start of the address. Tap the row for his positions and fills.</item>
-        <item>Rank and score|Relative standing in this pool (Sharpe 35%, drawdown 25%, risk 25%, winning days 15%). Not a win rate, and no promise that following pays.</item>
+        <item>Place and side|His place under the fixed rule, and his net side after longs, shorts and spot in every market are set against each other. “Net long / Net short” means the position shown points the other way. There is no overall score. Before the switch this shows the old rank and score.</item>
         <item>7-day P&amp;L|Green is up over the 7 days, red is down; grey means the data is old.</item>
-        <item>Top position|Size, side and coin of his largest position. Not his capital. “+1” means one more position, possibly the other way.</item>
+        <item>Top position|Size, side and coin of his largest main-market position. Not his capital. “+1” means one more position, possibly the other way.</item>
         <item>To liquidation|How far price must move against his most exposed position before it is liquidated. Red below 10%. It is his number: with more leverage you are liquidated much sooner.</item>
         <item>Orange warnings|Things to know before following, two at most. Each is explained below.</item>
     </string-array>
     <string-array name="help_flags">
-        <item>Board of 6: …|The top line: whether the board is on one side. When everyone is, the list is one bet, not six.</item>
-        <item>Same as #1|Almost the same book as another ranked account, most likely one person.</item>
+        <item>Sharp fall: …|The top line, from the hourly file: data incomplete, a sharp fall that already happened, or nothing new. It never tells you to buy or sell. Tap it for the reasoning.</item>
+        <item>Same as #1|Almost the same book as another listed account, most likely one person.</item>
         <item>95% hedged|That share of his top position is offset by spot he holds. Not a directional bet; copying it is pointless.</item>
         <item>Down 14%|Open positions are losing more than 10% of his equity (what spot offsets is not counted).</item>
         <item>Liquidated ×2|Forced liquidations in the last 30 days.</item>
@@ -100,10 +126,10 @@
     </string-array>
     <string-array name="help_steps">
         <item>Check the time first. If the read time is old or the curve is grey, press ↻.</item>
+        <item>Read the top line. “Data incomplete” means nothing below can be trusted as current.</item>
         <item>Skip rows where “to liquidation” is red.</item>
         <item>If a row has orange text, open it and read why before watching him.</item>
-        <item>Read the top line: when everyone is on one side, it is not many opinions.</item>
-        <item>Open the row for his entry and open P&amp;L: he may have been in for a long time, or be sitting on a loss.</item>
-        <item>Pick your own entry and stop. Do not short just because someone on the board is short.</item>
+        <item>Open the row for how he trades, his entry and his open P&amp;L: he may have been in for a long time, or be sitting on a loss.</item>
+        <item>Pick your own entry and stop. Do not short just because someone on the list is short.</item>
     </string-array>
 </resources>

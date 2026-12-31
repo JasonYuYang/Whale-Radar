@@ -27,7 +27,7 @@ public class SpreadTest {
     }
 
     private static Screen commit(Fakes.World w, Store.Res a, Store.Res b) {
-        w.store.commit(new Store.Run(), w.store.nextSeq(), null, Arrays.asList(a, b), Math.max(a.posAt, b.posAt));
+        w.store.commit(new Store.Run(), w.store.nextSeq(), null, null, Arrays.asList(a, b), Math.max(a.posAt, b.posAt));
         return w.screen();
     }
 

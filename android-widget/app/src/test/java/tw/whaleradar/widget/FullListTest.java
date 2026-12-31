@@ -27,7 +27,7 @@ public class FullListTest {
         w.net.ranking = withAll(e("a", 1, Fakes.A) + "," + e("b", 3, Fakes.B),
                 e("a", 1, Fakes.A) + "," + e("c", 2, "0xcccc") + "," + e("b", 3, Fakes.B) + "," + e("d", 4, "0xdddd"));
         w.update();
-        Screen s = Screen.of(w.store.load(), w.clock.now(), 99, false, Fakes.TAIPEI, Words.ZH);
+        Screen s = Screen.of(w.store.view(), w.clock.now(), 99, false, Fakes.TAIPEI, Words.ZH);
         assertEquals(4, s.rows.size());
         assertEquals("a", s.rows.get(0).name);
         assertEquals("b", s.rows.get(1).name);
@@ -38,11 +38,11 @@ public class FullListTest {
         assertEquals("$20萬", s.rows.get(3).value);
         assertEquals("0xdddd", s.rows.get(3).address);
         // 放不下的版本只取前面幾行
-        assertEquals(2, Screen.of(w.store.load(), w.clock.now(), 2, false, Fakes.TAIPEI, Words.ZH).rows.size());
+        assertEquals(2, Screen.of(w.store.view(), w.clock.now(), 2, false, Fakes.TAIPEI, Words.ZH).rows.size());
         // 評分明細
-        JSONObject d = Store.detail(w.store.load(), "0xcccc");
+        JSONObject d = w.store.view().board.detail("0xcccc").file;
         assertEquals(96, d.getJSONObject("parts").getInt("drawdown"));
-        assertNull(Store.detail(w.store.load(), "0xnope"));
+        assertNull(w.store.view().board.detail("0xnope"));
     }
 
     @Test
@@ -52,6 +52,6 @@ public class FullListTest {
         Screen s = w.screen();
         assertEquals(Arrays.asList("name1", "name2"), Arrays.asList(s.rows.get(0).name, s.rows.get(1).name));
         assertEquals(2, s.rows.size());
-        assertNull(Store.detail(w.store.load(), Fakes.A));
+        assertNull(w.store.view().board.detail(Fakes.A));
     }
 }
