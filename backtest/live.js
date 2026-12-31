@@ -7,15 +7,27 @@ const near = (a, b) => Math.abs(a - b) <= 1e-9 + 1e-7 * Math.max(Math.abs(a), Ma
 const iso = h => new Date(h * HOUR).toISOString().slice(0, 16) + 'Z', dayOf = h => new Date(h * HOUR).toISOString().slice(0, 10);
 export { iso, dayOf };
 
-/** Every fill in [from, to]. Reads on until a page brings nothing new: "fewer than 2,000 means done" left most accounts incomplete before. */
-export async function allFills(api, user, from, to, maxPages = 12) {
+/** One list of fills in [from, to]. Reads on until a page brings nothing new: "fewer than 2,000 means done" left most accounts incomplete before. */
+async function allPages(read, user, from, to, maxPages) {
   const out = [], seen = new Set(); let t = from;
   for (let page = 0; page < maxPages; page++) {
-    const f = (await api.fills(user, t, to)).filter(x => !seen.has(key(x)));
+    const f = (await read(user, t, to)).filter(x => !seen.has(key(x)));
     if (!f.length) return { fills: out, complete: true };
     for (const x of f) { seen.add(key(x)); out.push(x); t = Math.max(t, x.time); }
   }
   return { fills: out, complete: false };
+}
+const FULL_LIST = 9900;     // the exchange serves only the latest 10,000 fills of a list
+/**
+ * Every fill in [from, to]. The exchange keeps the slices of TWAP orders in a list of their own; no fill is in both, and both move the holdings.
+ * until: when a list hit the page limit, the time it stopped at, else null. No fill after it is returned, since the other list alone does not tell the whole story.
+ * reach: when a list is as long as the exchange keeps, the time of its first fill. Older ones may be missing.
+ */
+export async function allFills(api, user, from, to, maxPages = 12) {
+  const lists = await Promise.all([api.fills, api.twaps].map(read => allPages(read, user, from, to, maxPages))), times = l => l.fills.map(x => x.time);
+  const stops = lists.filter(l => !l.complete).map(l => Math.max(...times(l))), starts = lists.filter(l => l.fills.length >= FULL_LIST).map(l => Math.min(...times(l)));
+  const until = stops.length ? Math.min(...stops) : null, fills = lists.flatMap(l => l.fills);
+  return { fills: until === null ? fills : fills.filter(x => x.time <= until), until, reach: starts.length ? Math.max(...starts) : null };
 }
 
 /** Coins held at the end of each hour first..to: startPosition plus or minus sz, in time order, taking the value after the hour's last fill. */
@@ -36,14 +48,15 @@ const holding = (st, coins) => { const m = new Map(st.assetPositions.map(p => [p
 /** The equity published by the end of hour h, never a later one. Values under 10,000 USD are not used, as in the study. */
 export function equityAt(points, h) { let best = null; for (const [t, v] of points) if (t <= (h + 1) * HOUR && +v > 1e4 && (!best || t >= best[1])) best = [+v, t]; return best; }
 
-export const emptyState = data => ({ v: 1, last: data.h0 + data.T - 1, px: null, pos: data.accounts.map(() => null), at: data.accounts.map(() => null), rec: data.accounts.map(() => null), eq: data.accounts.map(() => null), res: {}, missing: [], files: [], record: { start: null, official: null, days: 0, missed: [], last: null } });
+export const emptyState = data => ({ v: 1, last: data.h0 + data.T - 1, px: null, pos: data.accounts.map(() => null), at: data.accounts.map(() => null), rec: data.accounts.map(() => null), eq: data.accounts.map(() => null), eqAt: data.accounts.map(() => null), res: {}, missing: [], files: [], record: { start: null, official: null, days: 0, missed: [], last: null } });
 
 /**
  * Read the hours that ended since state.last. Returns the new hour records and the next state; nothing is written here.
- * api: { fills(user, from, to), state(user), portfolio(user), candles(coin, from, to), funding(coin, from) }, each already rate-limited and retried.
+ * api: { fills(user, from, to), twaps(user, from, to), state(user), portfolio(user), candles(coin, from, to), funding(coin, from) }, each already rate-limited and retried.
  */
 export async function collect({ api, data, state, now, clock = () => now, maxHours = 48, maxPages = 12, each = async (items, fn) => { for (const x of items) await fn(x); }, slots = 12 }) {
   const { coins, accounts, h0, T } = data, K = coins.length, base = h0 + T, boot = !state, st = structuredClone(state || emptyState(data));
+  st.eqAt ??= st.eq.map(e => e ? Math.floor(e[1] / HOUR) : st.last);       // written by a version that did not keep this
   const first = st.last + 1, done = Math.floor(now / HOUR) - 1; let to = Math.min(done, first + maxHours - 1), n = to - first + 1;
   const stats = { at: now, first, to, hours: Math.max(0, n), quick: 0, read: 0, failed: 0, capped: 0, lost: 0, off: 0, drift: 0, equityRead: 0, equityFailed: 0, more: false };
   if (n <= 0) return { hours: [], state: st, stats };
@@ -75,16 +88,16 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
       const res = st.res[r], from = fresh ? first : st.at[r] + 1, f = await allFills(api, a, res ? res[0] : from * HOUR, clock(), maxPages); stats.read++;
       // The exchange serves only an account's latest 10,000 fills. With that many since we last knew it, older fills may be out of reach:
       // nothing is known up to the hour of the first fill we can see, and from there the account starts again like a new one (as in the study).
-      const lost = !res && f.fills.length >= 9900 ? Math.floor(Math.min(...f.fills.map(x => x.time)) / HOUR) : null, anew = fresh || lost !== null; if (lost !== null) stats.lost++;
+      const lost = !res && f.reach !== null ? Math.floor(f.reach / HOUR) : null, anew = fresh || lost !== null; if (lost !== null) { stats.lost++; f.fills = f.fills.filter(x => x.time >= f.reach); }     // before that only one of the two lists is there
       let start = anew ? null : res ? res[1] : st.pos[r];
       // A coin with any fill starts from that fill's startPosition; a coin with none is what the exchange reports now, since nothing moved it.
       if (anew) { const firstOf = new Map(); for (const x of [...f.fills].sort((x, y) => x.time - y.time)) if (!firstOf.has(x.coin)) firstOf.set(x.coin, +x.startPosition); start = coins.map((c, k) => firstOf.has(c) ? firstOf.get(c) : cur[k]); if (seam && lost === null) { seam.pos[r] = start; st.rec[r] = start; } }
       const rp = replay(f.fills, coins, start, from, to); stats.drift += rp.drift > 0;
-      let upto = to; delete st.res[r]; if (!f.complete) { const t = Math.max(...f.fills.map(x => x.time)); stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
+      let upto = to; delete st.res[r]; if (f.until !== null) { const t = f.until; stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
       got[r] = hours.map(x => x.h <= upto && !(lost !== null && x.h <= lost) ? rp.out[x.h - from] : null);
-      // The fills must add up to what the exchange reports. Some changes never appear as fills (TWAP orders, for one). As in the study, a coin more
+      // The fills must add up to what the exchange reports. A change that appears in neither list leaves them apart. As in the study, a coin more
       // than 1% off means the holdings are not known: these hours stay unknown, and the account starts again from what the exchange reports now.
-      if (f.complete) { const fin = replay(f.fills, coins, start, from, Math.floor(clock() / HOUR) + 1).end, moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));
+      if (f.until === null) { const fin = replay(f.fills, coins, start, from, Math.floor(clock() / HOUR) + 1).end, moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));
         if (coins.some((c, k) => !moving.has(c) && Math.abs(fin[k] - cur[k]) > .01 * Math.max(Math.abs(fin[k]), Math.abs(cur[k])))) { stats.off++; got[r] = null; st.res[r] = [asked, cur]; st.at[r] = Math.floor(asked / HOUR) - 1; st.pos[r] = cur; } }
     } catch (e) { stats.failed++; stats.error = String(e).slice(0, 120); got[r] = null; }
   });
@@ -100,7 +113,7 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
   const due = accounts.map((_, r) => hours.filter(x => x.h % slots === r % slots || st.eq[r] === null).map(x => x.h));   // an account with no usable equity yet is tried every hour
   await each(accounts.map((_, r) => r).filter(r => due[r].length), async r => {
     try {
-      const pf = new Map(await api.portfolio(accounts[r])).get('month').accountValueHistory; stats.equityRead++;
+      const pf = new Map(await api.portfolio(accounts[r])).get('month').accountValueHistory; stats.equityRead++; st.eqAt[r] = to;
       for (const h of due[r]) { if (st.eq[r] !== null && h % slots !== r % slots) continue; const e = equityAt(pf, h); if (e && !(st.eq[r] && st.eq[r][0] === e[0] && st.eq[r][1] === e[1])) { st.eq[r] = e; hours[h - first].eq[r] = e; } }
     } catch (e) { stats.equityFailed++; }
   });
@@ -124,6 +137,10 @@ export async function verify({ api, data, state, clock, rows }) {
 }
 /** Five accounts to check this hour: ones that hold something, a different handful each hour. */
 export function sample(state, n = 5) { const held = state.pos.map((p, r) => p && state.at[r] === state.last && p.some(Boolean) ? r : -1).filter(r => r >= 0), out = []; for (let i = 0; i < held.length && out.length < n; i++) { const r = held[(state.last * 7 + i * 53) % held.length]; if (!out.includes(r)) out.push(r); } return out; }
+
+export const EQUITY_HOURS = 48;     // an equity last read longer ago than this says nothing about the account now
+/** Accounts whose holdings or equity cannot be read. An account that answers but has no usable equity (under 10,000 USD) has been read. */
+export const unread = (state, miss) => { const out = new Set(miss); state.eqAt.forEach((h, r) => { if (h === null || state.last - h > EQUITY_HOURS) out.add(r); }); return out.size; };
 
 /** Is the data good enough to say anything about risk? Readers call this with their own clock, so a stopped job shows up without a new file. */
 export function status(health, rule, now) {
@@ -156,12 +173,17 @@ export function turnover(hours, r, equity, look) {
   }
   return n >= 24 ? { turn: +(usd / equity / n * 24).toFixed(2), turnDays: Math.max(1, Math.round(n / 24)) } : { turn: null, turnDays: null };
 }
+export const PLACES = 14;     // how many daily places back a listed account shows
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {
-  const r = E.run(M, { from: rule.from, to: M.T }); let held = r.held, sel = r.log.at(-1).i;
-  for (let i = sel + 24; i <= M.T; i += 24) { held = E.pick(M, i, held, { n: rule.n, look: rule.look }).next; sel = i; }
-  const s = E.scores(M, sel, rule.look), order = [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]), who = j => M.d.accounts[M.d.keep[j]];
-  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, ...habits(M, j, rule.look) });
+  const r = E.run(M, { from: rule.from, to: M.T }), picks = r.log.map(x => ({ i: x.i, held: x.held }));
+  for (let i = picks.at(-1).i + 24; i <= M.T; i += 24) picks.push({ i, held: E.pick(M, i, picks.at(-1).held, { n: rule.n, look: rule.look }).next });
+  const { i: sel, held } = picks.at(-1), ranked = i => { const s = E.scores(M, i, rule.look); return [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]); };
+  const back = picks.slice(-PLACES).map(x => ranked(x.i)), order = back.at(-1), who = j => M.d.accounts[M.d.keep[j]];
+  // days: selections in a row that kept the account on the list. places: its place at each of the last daily selections, oldest first, back to the last day it had none.
+  const days = j => { let n = 0; while (n < picks.length && picks.at(-1 - n).held.includes(j)) n++; return n; };
+  const places = j => { const v = back.map(o => o.indexOf(j) + 1); return v.slice(v.lastIndexOf(0) + 1); };
+  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, days: days(j), places: places(j), ...habits(M, j, rule.look) });
   const rows = held.map(j => row(j, true)).sort((a, b) => a.place - b.place).concat(order.filter(j => !held.includes(j)).map(j => row(j, false))).slice(0, 30);
   return { rule: rule.id, asof: M.d.h0 + M.T, selectedAt: M.d.h0 + sel, at: iso(M.d.h0 + sel), pool: order.length, total: M.d.accounts.length, rows, run: r };
 }

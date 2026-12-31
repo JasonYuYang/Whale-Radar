@@ -119,8 +119,7 @@ final class Screen {
             v.consensus = Notes.consensus(board.consensus, w);
         }
 
-        for (int i = 0; board != null && i < board.shown.size() && v.rows.size() < maxRows; i++) {
-            Board.Entry e = board.shown.get(i);
+        for (Board.Entry e : board == null ? new ArrayList<Board.Entry>() : board.fitting(maxRows)) {
             Row r = row(e, s.account(e.address), zone, w);
             Board.Entry d = board.detail(e.address);
             r.tag = Notes.tag(d == null ? null : d.info(), w);
@@ -143,9 +142,14 @@ final class Screen {
         return e.side == null ? w.score(e.score) : w.sideLabel(e.side.beside(topLong(pos)));
     }
 
-    /** 名字下面那一行：名次，和分數或方向。 */
+    /** 名單內的人在方向後面寫「名單 N 天」；名單外的人不寫。 */
+    private static String mark(Board.Entry e, Words w) {
+        return e.side != null && e.listed ? " · " + w.onList(e.days) : "";
+    }
+
+    /** 名字下面那一行：名次，和分數或方向；名單內的人再加上在名單上幾天。 */
     static String sub(Board.Entry e, JSONObject pos, Words w) {
-        return e.side == null ? w.sub(e.rank, e.score) : w.place(e.rank, brief(e, pos, w));
+        return e.side == null ? w.sub(e.rank, e.score) : w.place(e.rank, brief(e, pos, w)) + mark(e, w);
     }
 
     private static Row row(Board.Entry e, JSONObject a, ZoneId zone, Words w) {
@@ -154,7 +158,7 @@ final class Screen {
         r.address = e.address;
         r.name = e.name;
         JSONObject pos = a == null ? null : a.optJSONObject("pos");
-        r.brief = brief(e, pos, w);
+        r.brief = brief(e, pos, w) + mark(e, w);
         r.sub = sub(e, pos, w);
 
         if (e.address.isEmpty()) {

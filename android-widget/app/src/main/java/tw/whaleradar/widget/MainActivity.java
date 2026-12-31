@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.addView(marked(ui.label("0xdcd6", 15, true, R.color.ink), 1));
-        left.addView(marked(ui.label(w.place("2", w.sideLabel(Side.SHORT)), 11.5f, false, R.color.sub), 2));
+        left.addView(marked(ui.label(w.place("2", w.sideLabel(Side.SHORT)) + " · " + w.onList(5), 11.5f, false, R.color.sub), 2));
         left.addView(marked(ui.label(getString(R.string.help_demo_tag), 10.5f, true, R.color.warn), 6));
         row.addView(left, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 

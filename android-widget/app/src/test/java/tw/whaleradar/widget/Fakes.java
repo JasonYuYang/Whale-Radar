@@ -150,7 +150,7 @@ final class Fakes {
         for (int i = 0; i < addresses.length; i++) {
             int place = i == held - 1 ? held + 1 : i >= held ? (i == held ? held : i + 1) : i + 1;
             rows.append(i == 0 ? "" : ",").append("{\"a\":\"").append(addresses[i]).append("\",\"name\":\"L").append(i + 1)
-                    .append("\",\"place\":").append(place).append(",\"held\":").append(i < held)
+                    .append("\",\"place\":").append(place).append(",\"held\":").append(i < held).append(i < held ? ",\"days\":" + (i + 2) : "")
                     .append(",\"lev\":").append(i == 1 ? "3" : "1.2").append(",\"turn\":").append(i == 0 ? "0.4" : "null")
                     .append(",\"turnDays\":").append(i == 0 ? "14" : "null")
                     .append(",\"side\":{\"dir\":\"").append(dirs[i % 4]).append("\",\"label\":\"").append(labels[i % 4]).append("\"}")
@@ -200,10 +200,15 @@ final class Fakes {
             updater.run(updater.announce(), new Store.Run());
         }
 
-        /** 現在畫面上會是什麼。 */
+        /** 現在固定 6 行的畫面（Android 8–11 的大尺寸）上會是什麼。 */
         Screen screen() {
+            return screen(6);
+        }
+
+        /** 可以捲動的清單（Android 12 以上）用 Integer.MAX_VALUE。 */
+        Screen screen(int rows) {
             store.expire();
-            return Screen.of(store.view(), clock.now(), 6, store.busy(), TAIPEI, words);
+            return Screen.of(store.view(), clock.now(), rows, store.busy(), TAIPEI, words);
         }
     }
 }

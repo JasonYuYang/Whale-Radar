@@ -47,6 +47,9 @@ abstract class Words {
     /** 名單切換後名字下面那行：名次和方向，沒有分數。 */
     abstract String place(String place, String side);
 
+    /** 在名單上，已經連續幾天；0 是檔案沒寫。 */
+    abstract String onList(int days);
+
     /** 名單寫的方向，用這個語言怎麼說。 */
     abstract String sideLabel(Side side);
 
@@ -127,6 +130,7 @@ abstract class Words {
         @Override String noDataYet() { return "尚未讀到資料"; }
         @Override String sub(String rank, String score) { return "#" + rank + " · " + score + " 分"; }
         @Override String place(String place, String side) { return "#" + place + " · " + side; }
+        @Override String onList(int days) { return days > 0 ? "名單 " + days + " 天" : "名單內"; }
         @Override String sideLabel(Side side) {
             switch (side) {
                 case LONG: return "偏多";
@@ -199,6 +203,7 @@ abstract class Words {
         @Override String noDataYet() { return "No data yet"; }
         @Override String sub(String rank, String score) { return "#" + rank + " · Score " + score; }
         @Override String place(String place, String side) { return "#" + place + " · " + side; }
+        @Override String onList(int days) { return days > 0 ? "listed " + days + "d" : "listed"; }
         @Override String sideLabel(Side side) {
             switch (side) {
                 case LONG: return "Long";
