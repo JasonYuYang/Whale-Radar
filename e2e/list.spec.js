@@ -95,6 +95,21 @@ test('after the switch: the six from list.json, in its order, with places and no
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('the distance to liquidation is never cut off, even when other markets make the label long', async ({ page }) => {
+  const l = list(true);
+  l.rows[0].info = info({ otherNotional: 47e4 });
+  await fake(page, { 'list.json': l, 'alerts.json': alerts() });
+  for (const width of [320, 360, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    const liq = page.locator('#board > li').first().locator('.right .sub').last();
+    await expect(liq).toHaveText(/^主市場離強平 \d+\.\d%$/);
+    // text wider or taller than its box is what the reader sees as "…"
+    expect(await liq.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== 'ellipsis'), `${width}px`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px`).toBe(true);
+  }
+});
+
 test('after the switch: an account I add goes under 我的觀察 with its position, and is not ranked', async ({ page }) => {
   await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
   await page.goto('/');

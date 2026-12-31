@@ -32,6 +32,7 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
 .name { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .right { text-align: right; }
+.row .right .sub { white-space: normal; text-overflow: clip; }  /* the distance to liquidation must never end in “…” */
 .score { display: block; font-weight: 600; font-size: 17px; }
 .act { color: var(--act); font-size: 13px; font-weight: 400; margin-left: 6px; }
 .up { color: var(--up); } .down { color: var(--down); }
