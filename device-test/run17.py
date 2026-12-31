@@ -194,6 +194,36 @@ def trader():
     check('五項習慣都在', all(any(x.startswith('· ' + k) for x in t) for k in ('槓桿', '方向', '換手', '持倉時間', '集中度')), [x for x in t if x.startswith('· ')][:8])
     sh('input keyevent HOME')
 
+# ---------------- 30-day follow page ----------------
+def follow(name, title='30 天個人追蹤'):
+    """Open the page from the help page, wait for it to load, return every text."""
+    sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(3)
+    hit = [n for n in dump() if n['text'] == title and n['package'] == PKG]
+    if not hit: raise RuntimeError('no follow card: ' + str(texts()))
+    tap(hit[0])
+    for _ in range(15):
+        time.sleep(2)
+        t = texts()
+        if t and t[0] == title and len(t) > 2: break
+    return page_all(name)
+MONEY = re.compile(r'[+-]\d[\d.]*%|比一般好|BTC')
+
+def follow_waiting():
+    t = follow('follow-waiting')
+    check('追蹤頁：還沒選人時寫在等哪個時間，沒有列人', '等 11/29 22:00 的資料，讀到就選出 10 人' in t and '追這 10 人' not in t, t[:5])
+
+def follow_running():
+    fx = json.load(open('device-test/fx/ok/follow.json')); t = follow('follow-running'); j = '\n'.join(t); names = [r['name'] for r in fx['rows']]
+    check('追蹤頁：第 4 天，10 人照開始的名次', '第 4 天，共 30 天' in t and [x for x in t if x in names] == names, t[:6])
+    check('追蹤頁：沒追滿 30 天，沒有任何賺賠', not MONEY.search(j), MONEY.findall(j))
+    check('追蹤頁：資料舊了有寫明，讀不到的時數有寫', any(x.startswith('資料停在 ') for x in t) and '有 5 小時讀不到' in t, t[:4])
+    sh('input keyevent HOME')
+
+def follow_done():
+    t = follow('follow-done'); j = '\n'.join(t)
+    check('追蹤頁：追滿後有結論、運氣範圍和每人結果', '30 天追完了' in t and '9 人裡有 5 人比一般好' in t and '+12.1%，比一般好 · 途中最多跌 -3.0%' in t and '讀不到的時間太多，不算結果' in t and '不能用來挑人' in j, t[:9])
+    sh('input keyevent HOME')
+
 def offline():
     v = widget(); names = v['name']
     sh('cmd connectivity airplane-mode enable; svc wifi disable; svc data disable'); time.sleep(6)
@@ -203,6 +233,8 @@ def offline():
     check('斷網：那一行保留舊的，後面標「舊」和資料時間', r.startswith(LINE + ' · 舊 ') and v.get('name') == names[:len(v.get('name', []))] and len(v.get('name', [])) >= 4, [s, r, brief(v)]); shot('offline')
     tap(node('risk')); time.sleep(3); t = texts(); shot('offline-alerts')
     check('斷網：明細頁寫明這是哪個時間的資料', any('這次沒讀到最新的檔案' in x for x in t), t[:6])
+    t = follow('follow-offline')
+    check('追蹤頁：斷網時沿用上次的並寫明', any('這次沒讀到最新的檔案' in x for x in t) and '第 4 天，共 30 天' in t, t[:4])
     sh('input keyevent HOME')
     sh('cmd connectivity airplane-mode disable; svc wifi enable; svc data enable'); time.sleep(15)
     press(widget()); v, s = wait(lambda v: fresh(v) and one(v, 'risk') == LINE, 90)
@@ -210,7 +242,7 @@ def offline():
 
 def dark():
     sh('cmd uimode night yes'); time.sleep(4); widget(); shot('zh-dark')
-    tap(node('risk')); time.sleep(3); shot('alerts-dark'); sh('input keyevent HOME')
+    tap(node('risk')); time.sleep(3); shot('alerts-dark'); follow('follow-dark'); sh('input keyevent HOME')
     sh('cmd uimode night no'); time.sleep(2)
 
 def switching():
@@ -218,6 +250,7 @@ def switching():
     adb('install', '-r', '/tmp/before.apk', check=True); time.sleep(5)
     press(widget())
     old, s = wait(lambda v: fresh(v) and all('分' in x for x in v.get('sub', [''])), 150)
+    follow_done()
     check('切換前：同一份名單還沒 ready，小工具是原本的排名和分數', s is not None, [s, old.get('name'), old.get('sub')])
     adb('install', '-r', '/tmp/ok.apk', check=True); time.sleep(5)
     press(widget())
@@ -267,6 +300,9 @@ def release():
     else:
         check('真的 list.json 還沒切換時，小工具維持原本的排名和分數', bool(subs) and all('分' in x for x in subs), subs)
     shot('release-apk-scrolled')
+    f = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/follow.json'))
+    t = follow('release-follow')
+    check('repo 裡的 APK 讀真的 follow.json：狀態和檔案一致，資料完整', (any('選出' in x for x in t) if f['rows'] is None else f"第 {f['hours'] // 24 + 1} 天，共 30 天" in t) and any(x.endswith('，完整') for x in t), [t[:4], f['hours'], f['dataTime']])
 
 def english():
     sh('setprop persist.sys.locale en-US; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
@@ -275,6 +311,8 @@ def english():
     check('英文手機：那一行和名字下面那行是英文', s is not None and not cjk, [s, v.get('risk'), v.get('sub')]); shot('english')
     tap(node('risk')); time.sleep(3); t = texts(); shot('alerts-en')
     check('英文手機：明細頁說明推理內容是中文', any('written in Chinese' in x for x in t), t[:6])
+    t = follow('follow-en', 'Ten people, 30 days')
+    check('英文手機：追蹤頁沒有中文', not re.search(r'[\u4e00-\u9fff]', '\n'.join(t)), t[:5])
     sh('input keyevent HOME')
 
 if __name__ == '__main__':
@@ -283,7 +321,7 @@ if __name__ == '__main__':
     W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
     print('NOTE', sh('getprop ro.build.version.release'), sh('getprop persist.sys.locale'), W, H)
     sh('logcat -G 8M')
-    for f in (incomplete, switched, reasoning, trader, offline, dark, switching, dots, release, english): step(f)
+    for f in (incomplete, follow_waiting, switched, follow_running, reasoning, trader, offline, dark, switching, dots, release, english): step(f)
     crash = sh(f'logcat -d -b crash | grep -A12 {PKG} | head -40')
     check('整個過程沒有當機', not crash, crash)
     print(f'TOTAL {API} {sum(r[1] for r in results)}/{len(results)} passed')
