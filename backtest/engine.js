@@ -109,13 +109,14 @@ export function pick(M, i, held, { n = 6, look = 14, ban = null, rand = null } =
   const top = new Set(rand ? order : order.slice(0, keep)); let stay = held.filter(j => top.has(j)); if (rand) stay = stay.slice(0, n - 1);
   const had = new Set(stay); return { next: stay.concat(order.filter(j => !had.has(j))).slice(0, n), order };
 }
-export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost = 1, seed = null, ban = null }) {
+// `fixed`: follow these accounts from start to end instead of selecting
+export function run(M, { from, to, n = 6, look = 14, every = 1, delay = 1, cost = 1, seed = null, ban = null, fixed = null }) {
   const { K, T, W, R, F } = M, rand = seed === null ? null : rng(seed);
   let w = new Float64Array(K), held = [], fee = 0, fund = 0, swaps = 0, e = 1; const rets = [], q = [], who = new Map(), log = [], net = [], gross = [], coin = new Float64Array(K); let long = 0, short = 0;
   const end = Math.min(to, T - 1);
   for (let i = from; i < end; i++) {
     if ((i - from) % (24 * every) === 0) {
-      const { next, order } = pick(M, i, held, { n, look, ban, rand });
+      const { next, order } = fixed ? { next: fixed, order: fixed } : pick(M, i, held, { n, look, ban, rand });
       if (held.length) swaps += next.filter(j => !held.includes(j)).length;
       if (!rand) log.push({ i, held: next, added: next.filter(j => !held.includes(j)), dropped: held.filter(j => !next.includes(j)), pool: order.length });
       held = next;

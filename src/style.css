@@ -58,6 +58,10 @@ form { display: grid; gap: 10px; padding-bottom: 12px; }
 label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
 input { font: inherit; font-size: 16px; color: var(--text); background: var(--fill); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
 footer { margin-top: 24px; }
+.person { display: grid; grid-template-columns: minmax(0, 1fr) 72px 92px; gap: 12px; align-items: center; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.person .sub { white-space: normal; }
+#answer { margin: 12px 0; padding: 12px; border-radius: 8px; background: var(--fill); }
+#answer .sub { margin-top: 4px; white-space: normal; }
 .risk { display: block; margin: 4px 0 10px; padding: 12px; border-radius: 8px; background: var(--fill); color: var(--text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .risk[hidden] { display: none; }
 .risk.incomplete, .risk.risk:not(.none):not(.incomplete) { border-left: 4px solid var(--down); }

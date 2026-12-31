@@ -65,6 +65,16 @@ public class MainActivity extends Activity {
         riskCard.setOnClickListener(v -> startActivity(new Intent(this, AlertsActivity.class)));
         box.addView(riskCard, margin(16, 0));
 
+        // 30 天個人追蹤只有這一個入口：結果不放在小工具和名單旁邊
+        LinearLayout followCard = new LinearLayout(this);
+        followCard.setOrientation(LinearLayout.VERTICAL);
+        followCard.setBackground(round(R.color.btn, 14, 0));
+        followCard.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        followCard.addView(ui.label(getString(R.string.follow_title), 15, true, R.color.ink));
+        followCard.addView(ui.label(getString(R.string.follow_open), 13, true, R.color.accent));
+        followCard.setOnClickListener(v -> startActivity(new Intent(this, FollowActivity.class)));
+        box.addView(followCard, margin(10, 0));
+
         // 還沒放小工具的人是來加入的：按鈕放最上面。已經放了的人是來看說明的：按鈕放圖解後面
         boolean fresh = !Jobs.hasWidgets(this);
         if (fresh) addSection(box);

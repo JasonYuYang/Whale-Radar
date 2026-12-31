@@ -174,12 +174,14 @@ export function turnover(hours, r, equity, look) {
   return n >= 24 ? { turn: +(usd / equity / n * 24).toFixed(2), turnDays: Math.max(1, Math.round(n / 24)) } : { turn: null, turnDays: null };
 }
 export const PLACES = 14;     // how many daily places back a listed account shows
+/** The accounts that can be scored at hour i, best first. */
+export const ranked = (M, E, rule, i) => { const s = E.scores(M, i, rule.look); return [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]); };
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {
   const r = E.run(M, { from: rule.from, to: M.T }), picks = r.log.map(x => ({ i: x.i, held: x.held }));
   for (let i = picks.at(-1).i + 24; i <= M.T; i += 24) picks.push({ i, held: E.pick(M, i, picks.at(-1).held, { n: rule.n, look: rule.look }).next });
-  const { i: sel, held } = picks.at(-1), ranked = i => { const s = E.scores(M, i, rule.look); return [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]); };
-  const back = picks.slice(-PLACES).map(x => ranked(x.i)), order = back.at(-1), who = j => M.d.accounts[M.d.keep[j]];
+  const { i: sel, held } = picks.at(-1);
+  const back = picks.slice(-PLACES).map(x => ranked(M, E, rule, x.i)), order = back.at(-1), who = j => M.d.accounts[M.d.keep[j]];
   // days: selections in a row that kept the account on the list. places: its place at each of the last daily selections, oldest first, back to the last day it had none.
   const days = j => { let n = 0; while (n < picks.length && picks.at(-1 - n).held.includes(j)) n++; return n; };
   const places = j => { const v = back.map(o => o.indexOf(j) + 1); return v.slice(v.lastIndexOf(0) + 1); };
