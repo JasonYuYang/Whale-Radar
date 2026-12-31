@@ -302,7 +302,7 @@ def release():
     shot('release-apk-scrolled')
     f = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/follow.json'))
     t = follow('release-follow')
-    check('repo 裡的 APK 讀真的 follow.json：狀態和檔案一致，資料完整', (any('選出' in x for x in t) if f['rows'] is None else f"第 {f['hours'] // 24 + 1} 天，共 30 天" in t) and any(x.endswith('，完整') for x in t), [t[:4], f['hours'], f['dataTime']])
+    check('repo 裡的 APK 讀真的 follow.json：狀態和檔案一致，資料完整', (any('選出' in x for x in t) if f['rows'] is None else f"第 {f['hours'] // 24 + 1} 天，共 30 天" in t) and any(x.endswith('，完整') for x in t) == (a['health']['unread'] == 0 and not any(r['unread'] for r in f['rows'] or [])), [t[:4], f['hours'], f['dataTime']])
 
 def english():
     sh('setprop persist.sys.locale en-US; setprop persist.sys.timezone Asia/Taipei'); adb('reboot'); time.sleep(15); booted()
