@@ -1,6 +1,6 @@
 // node backtest/live.test.mjs : hours recorded after the fixed snapshot must join it without changing anything, however they were collected
 import fs from 'fs'; import zlib from 'zlib'; import assert from 'assert'; import crypto from 'crypto';
-import * as E from './engine.js'; import * as S from './suggest.js'; import * as L from './live.js';
+import * as E from './engine.js'; import * as S from './suggest.js'; import * as L from './live.js'; import { followNow } from './follow.js';
 const dir = new URL('.', import.meta.url).pathname, d = JSON.parse(fs.readFileSync(dir + 'data.json')), rule = JSON.parse(fs.readFileSync(dir + 'rule.json'));
 const raw = () => new Uint8Array(zlib.gunzipSync(Buffer.from(JSON.parse(fs.readFileSync(dir + 'weights.json')).gz, 'base64')));
 const M = E.load(d, raw()), { K, T } = M, H = L.HOUR;
@@ -147,6 +147,21 @@ const list = L.listNow(Mx, E, rule);
     x.places.forEach((p, q) => { const s = E.scores(Mx, i - 24 * (x.places.length - 1 - q), rule.look), j = Mx.d.keep.indexOf(d.accounts.indexOf(x.a)); assert.equal(p, [...s].filter(v => v > s[j]).length + 1); }); }
   assert(list.rows.some(x => x.days > 1)); assert(list.rows.some(x => new Set(x.places).size > 1)); }
  assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
+// ten people followed for 30 days: chosen once, never changed, and no number moves when later hours arrive
+{ const start = rule.from + 24 * 14, whole = followNow(Mx, E, rule, { start, group: null }), who = j => d.accounts[Mx.d.keep[j]], upTo = n => cutModel(start + n);
+  assert.deepEqual(whole.rows.map(x => x.a), L.ranked(Mx, E, rule, start).slice(0, 10).map(who)); assert.equal(whole.hours, 720); assert.equal(whole.rows[0].curve.length, 30);
+  const held = L.listNow(upTo(0), E, rule).rows.filter(x => x.held).map(x => x.a); assert(held.every(a => whole.rows.some(x => x.a === a)), 'the six on the list are among the ten');
+  const first = followNow(upTo(0), E, rule, { start, group: null }); assert.equal(first.hours, 0); assert.equal(first.above, null); assert.deepEqual(first.rows.map(x => x.a), whole.rows.map(x => x.a), 'chosen from what was known at the start');
+  const part = followNow(upTo(241), E, rule, { start, group: first.rows.map(x => x.a) }); assert.equal(part.hours, 240); part.rows.forEach((x, i) => assert.deepEqual(x.curve, whole.rows[i].curve.slice(0, 10)));
+  const other = whole.rows.map(x => x.a).reverse(); assert.deepEqual(followNow(Mx, E, rule, { start, group: other }).rows.map(x => x.a), other, 'a fixed group is never chosen again');
+  assert.deepEqual(followNow(M, E, rule, { start, group: null }).rows, whole.rows, 'after 30 days the result no longer moves');
+  assert.equal(followNow(Mx, E, rule, { start: Mx.T + 5, group: null }).rows, null);
+  // one person worked out by hand: yesterday-hour's holdings, one hour late, fee on what is traded, funding on what is held
+  const j = Mx.d.keep.indexOf(d.accounts.indexOf(whole.rows[0].a)); let w = Array(K).fill(0), e = 1;
+  for (let i = start; i < start + 720; i++) { const g = d.coins.map((_, k) => i > start ? Mx.W[(j * Mx.T + i - 2) * K + k] : 0); let c = 0, r = 0;
+    w = w.map((v, k) => { if (Math.abs(g[k] - v) <= .01) return v; c += Math.abs(g[k] - v); return g[k]; }); w.forEach((v, k) => { const x = Mx.R[i * K + k]; r += v * x - v * (1 + x) * Mx.F[i * K + k]; }); r -= c * 6.5e-4; w = w.map((v, k) => v * (1 + Mx.R[i * K + k]) / (1 + r)); e *= 1 + r; }
+  assert(Math.abs(e - 1 - whole.rows[0].ret) < 1e-9); assert.equal(whole.above, whole.rows.filter(x => x.ret > whole.others.p50).length); }
+console.log('30-day follow: chosen once, unchanged by later hours, matches a hand calculation');
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));
 for (const x of [bad, stale]) { assert.equal(x.status, 'incomplete'); assert.equal(x.line.text, '資料不完整，無法判斷風險'); assert.equal(x.cards.length, 0); assert(!JSON.stringify(x).includes('沒有新的風險警示')); }
