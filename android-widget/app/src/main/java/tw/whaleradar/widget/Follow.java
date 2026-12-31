@@ -110,10 +110,20 @@ final class Follow {
     }
 
     /**
+     * alerts.json 說這一小時的資料完不完整。檔案的 ok 容許兩成帳戶讀不到，而這 10 人的 unread 要晚一小時才算到最新那小時，
+     * 所以一個都沒漏才算完整；有漏但檔案說 ok，就是不知道（null）。
+     */
+    static Boolean complete(JSONObject alerts) {
+        if (!"ok".equals(alerts.optString("status"))) return false;
+        JSONObject health = alerts.optJSONObject("health");
+        return health != null && health.optInt("unread", -1) == 0 ? true : null;
+    }
+
+    /**
      * 資料到什麼時候、完不完整。
      *
      * @param reached  這次有沒有讀到新的檔
-     * @param complete alerts.json 說每小時的資料完不完整；不知道就是 null
+     * @param complete {@link #complete}；這 10 人更早的小時有沒有缺另外看
      */
     String data(long now, boolean reached, Boolean complete, ZoneId zone, Words w) {
         boolean zh = w.zh();
@@ -122,19 +132,33 @@ final class Follow {
         if (!reached) return zh ? "這次沒讀到最新的檔案，下面是 " + t + " 的資料" : "The newest file could not be read. What follows is from " + t;
         if (now - dataTime > OLD_MS) return zh ? "資料停在 " + t + "，之後沒有更新" : "The data stops at " + t + "; nothing newer has arrived";
         if (Boolean.FALSE.equals(complete)) return zh ? "資料到 " + t + "，但目前不完整" : "Data up to " + t + ", but it is incomplete right now";
-        return (zh ? "資料到 " + t : "Data up to " + t) + (complete == null ? "" : zh ? "，完整" : ", complete");
+        String upTo = zh ? "資料到 " + t : "Data up to " + t;
+        int gaps = 0;
+        for (Person p : people) if (p.unread > 0) gaps++;
+        if (gaps > 0) return upTo + (zh ? "，" + gaps + " 人有讀不到的時間" : "; " + gaps + " of the ten have unread hours");
+        return upTo + (complete == null ? "" : zh ? "，完整" : ", complete");
     }
 
-    /** 每個人名字下面的說明：不含任何賺賠。 */
-    List<String> about(Person p, JSONObject info, Words w) {
+    /**
+     * 每個人名字下面的說明：不含任何賺賠。
+     *
+     * @param row 他在 list.json 裡的那一列，倉位是裡面寫的時間讀的；不在名單檔裡就是 null
+     */
+    List<String> about(Person p, JSONObject row, ZoneId zone, Words w) {
         boolean zh = w.zh();
         List<String> out = new ArrayList<>();
         out.add(zh ? "開始時第 " + p.place + " 名" : "Place " + p.place + " at the start");
         if (p.unread > 0) out.add(zh ? "有 " + p.unread + " 小時讀不到" : p.unread + " hours could not be read");
-        double gross = info == null ? 0 : info.optDouble("gross", 0), outside = info == null ? 0 : info.optDouble("otherNotional", 0);
-        if (gross > 0 && outside / gross >= 0.5) {
+        JSONObject info = row == null ? null : row.optJSONObject("info");
+        long read = row == null ? 0 : Screen.parseInstant(row.optString("infoAt"));
+        if (info == null || read <= 0) return out;
+        double gross = info.optDouble("gross", 0), outside = info.optDouble("otherNotional");
+        if (!finite(outside)) {
+            out.add(zh ? at(read, zone, w) + " 沒讀到他在其他市場的倉位" : "Positions in other markets could not be read at " + at(read, zone, w));
+        } else if (gross > 0 && outside / gross >= 0.5) {
             long pct = Math.round(Math.min(1, outside / gross) * 100);
-            out.add(zh ? "目前 " + pct + "% 的倉位在其他市場，不在追蹤範圍" : pct + "% of what they hold now is in other markets and is not followed");
+            out.add(zh ? at(read, zone, w) + " 讀到 " + pct + "% 的倉位在其他市場，不在追蹤範圍"
+                    : pct + "% of the positions read at " + at(read, zone, w) + " were in other markets, which are not followed");
         }
         return out;
     }
