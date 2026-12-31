@@ -20,13 +20,14 @@ async function allPages(read, user, from, to, maxPages) {
 const FULL_LIST = 9900;     // the exchange serves only the latest 10,000 fills of a list
 /**
  * Every fill in [from, to]. The exchange keeps the slices of TWAP orders in a list of their own; no fill is in both, and both move the holdings.
- * complete: false when a list hit the page limit; fills then stops where that list stopped, since later fills of the other one do not tell the whole story.
+ * until: when a list hit the page limit, the time it stopped at, else null. No fill after it is returned, since the other list alone does not tell the whole story.
  * reach: when a list is as long as the exchange keeps, the time of its first fill. Older ones may be missing.
  */
 export async function allFills(api, user, from, to, maxPages = 12) {
-  const lists = []; for (const read of [api.fills, api.twaps]) lists.push(await allPages(read, user, from, to, maxPages));
-  const until = Math.min(...lists.filter(l => !l.complete).map(l => Math.max(...l.fills.map(x => x.time)))), full = lists.filter(l => l.fills.length >= FULL_LIST);
-  return { fills: lists.flatMap(l => l.fills).filter(x => x.time <= until), complete: until === Infinity, reach: full.length ? Math.max(...full.map(l => Math.min(...l.fills.map(x => x.time)))) : null };
+  const lists = await Promise.all([api.fills, api.twaps].map(read => allPages(read, user, from, to, maxPages))), times = l => l.fills.map(x => x.time);
+  const stops = lists.filter(l => !l.complete).map(l => Math.max(...times(l))), starts = lists.filter(l => l.fills.length >= FULL_LIST).map(l => Math.min(...times(l)));
+  const until = stops.length ? Math.min(...stops) : null, fills = lists.flatMap(l => l.fills);
+  return { fills: until === null ? fills : fills.filter(x => x.time <= until), until, reach: starts.length ? Math.max(...starts) : null };
 }
 
 /** Coins held at the end of each hour first..to: startPosition plus or minus sz, in time order, taking the value after the hour's last fill. */
@@ -87,16 +88,16 @@ export async function collect({ api, data, state, now, clock = () => now, maxHou
       const res = st.res[r], from = fresh ? first : st.at[r] + 1, f = await allFills(api, a, res ? res[0] : from * HOUR, clock(), maxPages); stats.read++;
       // The exchange serves only an account's latest 10,000 fills. With that many since we last knew it, older fills may be out of reach:
       // nothing is known up to the hour of the first fill we can see, and from there the account starts again like a new one (as in the study).
-      const lost = !res && f.reach !== null ? Math.floor(f.reach / HOUR) : null, anew = fresh || lost !== null; if (lost !== null) stats.lost++;
+      const lost = !res && f.reach !== null ? Math.floor(f.reach / HOUR) : null, anew = fresh || lost !== null; if (lost !== null) { stats.lost++; f.fills = f.fills.filter(x => x.time >= f.reach); }     // before that only one of the two lists is there
       let start = anew ? null : res ? res[1] : st.pos[r];
       // A coin with any fill starts from that fill's startPosition; a coin with none is what the exchange reports now, since nothing moved it.
       if (anew) { const firstOf = new Map(); for (const x of [...f.fills].sort((x, y) => x.time - y.time)) if (!firstOf.has(x.coin)) firstOf.set(x.coin, +x.startPosition); start = coins.map((c, k) => firstOf.has(c) ? firstOf.get(c) : cur[k]); if (seam && lost === null) { seam.pos[r] = start; st.rec[r] = start; } }
       const rp = replay(f.fills, coins, start, from, to); stats.drift += rp.drift > 0;
-      let upto = to; delete st.res[r]; if (!f.complete) { const t = Math.max(...f.fills.map(x => x.time)); stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
+      let upto = to; delete st.res[r]; if (f.until !== null) { const t = f.until; stats.capped++; upto = Math.min(to, Math.floor(t / HOUR) - 1); st.res[r] = [t, replay(f.fills, coins, start, from, Math.floor(t / HOUR)).end]; }   // past the page limit: unknown from the hour of the last fill we have
       got[r] = hours.map(x => x.h <= upto && !(lost !== null && x.h <= lost) ? rp.out[x.h - from] : null);
       // The fills must add up to what the exchange reports. A change that appears in neither list leaves them apart. As in the study, a coin more
       // than 1% off means the holdings are not known: these hours stay unknown, and the account starts again from what the exchange reports now.
-      if (f.complete) { const fin = replay(f.fills, coins, start, from, Math.floor(clock() / HOUR) + 1).end, moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));
+      if (f.until === null) { const fin = replay(f.fills, coins, start, from, Math.floor(clock() / HOUR) + 1).end, moving = new Set(f.fills.filter(x => x.time >= asked - 5e3).map(x => x.coin));
         if (coins.some((c, k) => !moving.has(c) && Math.abs(fin[k] - cur[k]) > .01 * Math.max(Math.abs(fin[k]), Math.abs(cur[k])))) { stats.off++; got[r] = null; st.res[r] = [asked, cur]; st.at[r] = Math.floor(asked / HOUR) - 1; st.pos[r] = cur; } }
     } catch (e) { stats.failed++; stats.error = String(e).slice(0, 120); got[r] = null; }
   });

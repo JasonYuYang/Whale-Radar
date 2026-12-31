@@ -90,6 +90,11 @@ console.log('hourly, five missed hours, and one long catch-up: same', SPAN, 'rec
 { const clock = { now: (base + 1) * H + 7 * 60e3 }, api = exchange(clock), a1 = await L.collect({ api, data: small, state: null, now: clock.now }); clock.now = (base + 40) * H + 7 * 60e3;
   const a2 = await L.collect({ api, data: small, state: a1.state, now: clock.now, clock: () => clock.now }), known = a2.hours.map(x => !x.miss.includes(13)); assert.equal(a2.stats.lost, 1);
   assert.deepEqual(known, a2.hours.map(x => x.h > base + 30), 'unknown through the hour of the first fill in reach'); let p = a1.seam.pos[13]; for (const x of a1.hours.concat(a2.hours)) { p = whole(p, x.pos[13]); if (x.h > base + 30) assert.deepEqual(p, posAt(13, (x.h + 1) * H - 1)); } }
+// a TWAP slice older than the ordinary fills still in reach says nothing about what came after it: the account is still known again from there on
+{ const keep = world.fills[13], at = (base + 10) * H, extra = (n, twap, side, from) => ({ coin: d.coins[5], time: at + n * 60e3, side, sz: '3', startPosition: String(from), tid: tid++, oid: tid, twap }), p5 = world.start[13][5];
+  world.fills[13] = [...keep, extra(1, true, 'B', p5), extra(2, false, 'B', p5 + 3)].sort((x, y) => x.time - y.time);
+  const clock = { now: (base + 1) * H + 7 * 60e3 }, api = exchange(clock), a1 = await L.collect({ api, data: small, state: null, now: clock.now }); clock.now = (base + 40) * H + 7 * 60e3;
+  const a2 = await L.collect({ api, data: small, state: a1.state, now: clock.now, clock: () => clock.now }); assert.equal(a2.stats.off, 0); assert(!a2.hours.at(-1).miss.includes(13)); assert.equal(a2.state.pos[13][5], p5 + 6); world.fills[13] = keep; }
 console.log('more fills than the exchange keeps: unknown instead of guessed');
 // 5. running again for the same hour writes nothing
 const clock = { now: (base + SPAN) * H + 20 * 60e3 }, again = await L.collect({ api: exchange(clock), data: small, state: one.state, now: clock.now });
