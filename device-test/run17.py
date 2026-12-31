@@ -210,7 +210,8 @@ MONEY = re.compile(r'[+-]\d[\d.]*%|比一般好|BTC')
 
 def follow_waiting():
     t = follow('follow-waiting')
-    check('追蹤頁：還沒選人時寫在等哪個時間，沒有列人', '等 11/29 22:00 的資料，讀到就選出 10 人' in t and '追這 10 人' not in t, t[:5])
+    when = sh('date -d @1795960800 "+%m/%d %H:%M"')      # 2026-11-29T14:00Z in the phone's own time zone
+    check('追蹤頁：還沒選人時寫在等哪個時間，沒有列人', f'等 {when} 的資料，讀到就選出 10 人' in t and '追這 10 人' not in t, t[:5])
 
 def follow_running():
     fx = json.load(open('device-test/fx/ok/follow.json')); t = follow('follow-running'); j = '\n'.join(t); names = [r['name'] for r in fx['rows']]
