@@ -161,6 +161,13 @@ const list = L.listNow(Mx, E, rule);
   for (let i = start; i < start + 720; i++) { const g = d.coins.map((_, k) => i > start ? Mx.W[(j * Mx.T + i - 2) * K + k] : 0); let c = 0, r = 0;
     w = w.map((v, k) => { if (Math.abs(g[k] - v) <= .01) return v; c += Math.abs(g[k] - v); return g[k]; }); w.forEach((v, k) => { const x = Mx.R[i * K + k]; r += v * x - v * (1 + x) * Mx.F[i * K + k]; }); r -= c * 6.5e-4; w = w.map((v, k) => v * (1 + Mx.R[i * K + k]) / (1 + r)); e *= 1 + r; }
   assert(Math.abs(e - 1 - whole.rows[0].ret) < 1e-9); assert.equal(whole.above, whole.rows.filter(x => x.ret > whole.others.p50).length); }
+// a failed read just before the start neither removes a person nor fixes an empty group
+{ const start = rule.from + 24 * 14, now = cutModel(start), ten = m => followNow(m, E, rule, { start, group: null }).rows?.map(x => x.a), want = ten(now), row = a => now.d.keep.indexOf(d.accounts.indexOf(a));
+  const missed = (js, a, b) => { const known = now.known.slice(), W = now.W.slice(), ar = now.ar.slice(), on = now.on.slice(); for (const j of js) for (let i = a; i < b; i++) { known[j * now.T + i] = on[j * now.T + i] = ar[j * now.T + i] = 0; W.fill(0, (j * now.T + i) * K, (j * now.T + i + 1) * K); } return { ...now, known, W, ar, on, cache: new Map() }; };
+  for (const a of want) { const m = missed([row(a)], start - 1, start); assert(!L.ranked(m, E, rule, start).includes(row(a)), 'the list itself drops this person'); assert(ten(m).includes(a), 'the follow keeps them'); }
+  const all = [...Array(now.A).keys()]; assert(ten(missed(all, start - 1, start)).filter(a => want.includes(a)).length >= 9, 'nobody read in the last hour');
+  assert(!ten(missed([row(want[0])], start - 40, start - 30)).includes(want[0]), 'unread before the last day: out, as on the list');
+  assert.equal(followNow(missed(all, start - 60, start), E, rule, { start, group: null }).rows, null, 'too few people: nobody is fixed'); }
 console.log('30-day follow: chosen once, unchanged by later hours, matches a hand calculation');
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));

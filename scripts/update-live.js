@@ -103,7 +103,8 @@ write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, 
 // yet when this first runs on main, so nobody is chosen with a result in hand. Start and people are then kept in state.json and never set again.
 if (!state.follow && (arg('follow-from') || (official && !more && st.ok))) state.follow = { start: arg('follow-from') ? +arg('follow-from') : L.recordStart(rule, data.h0, state.last + 1), group: null };
 if (state.follow) {
-  const f = followNow(M, E, rule, state.follow);
+  let f = followNow(M, E, rule, state.follow);
+  while (!f.rows && M.T >= state.follow.start) { state.follow.start += 24; f = followNow(M, E, rule, state.follow); }      // nobody could be fixed: the next selection hour
   state.follow.group ??= f.rows && f.rows.map(x => x.a);
   write(path.join(out, 'follow.json'), { ...f, rows: f.rows && f.rows.map(x => ({ ...x, name: nameOf(x.a) })) });
 }
