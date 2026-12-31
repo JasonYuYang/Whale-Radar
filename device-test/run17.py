@@ -113,7 +113,26 @@ def press(v): tap(v['_refresh'])
 NO, QUIET = '資料不完整，無法判斷風險', '今天沒有新的風險警示'
 FX = json.load(open('device-test/fx/ok/alerts.json')), json.load(open('device-test/fx/ok/list.json'))
 LINE = FX[0]['line']['text']
-SIX = [r['name'] for r in FX[1]['rows'] if r['held']]
+def top(l): return [r for r in sorted(l['rows'], key=lambda r: r['place']) if r['held'] or r['place'] <= 10]
+TOP = [r['name'] for r in top(FX[1])]
+SUB = r'#\d+ · \S+( · 名單( \d+ 天|內))?$'
+def heads(v): return len(v.get('name', [])) >= 4 and v['name'] == TOP[:len(v['name'])]
+def all_rows():
+    """Name and the line below it for every row, scrolling the list to its end."""
+    out = {}; x0, y0, x1, y1 = box(node('list'))
+    for _ in range(6):
+        d = dump(); n = [x for x in d if x['resource-id'] == f'{PKG}:id/name']; u = [x for x in d if x['resource-id'] == f'{PKG}:id/sub']; before = len(out)
+        for a in n:
+            below = [b['text'] for b in u if 0 <= box(b)[1] - box(a)[1] < 120 and box(b)[1] >= box(a)[3] - 4]
+            if below: out.setdefault(a['text'], below[0])
+        if _ and len(out) == before: break
+        sh(f'input swipe {(x0 + x1) // 2} {y1 - 60} {(x0 + x1) // 2} {(y0 + y1) // 2} 900'); time.sleep(2)
+    for _ in range(4): sh(f'input swipe {(x0 + x1) // 2} {y0 + 60} {(x0 + x1) // 2} {y1 - 60} 300'); time.sleep(.5)
+    return out
+def marked(l): return {r['name']: f"名單 {r['days']} 天" if r.get('days') else '名單內' for r in l['rows'] if r['held']}
+def ten(l, got):
+    want = [r['name'] for r in top(l)]; m = marked(l)
+    return list(got) == want and all(got[n].endswith(m[n]) if n in m else '名單' not in got[n] for n in want) and all(re.match(SUB, x) for x in got.values())
 PARTS = ['動作', '理由', '事實', '推理步驟', '反對證據', '作廢條件', '資料時間']
 
 def texts(): return [n['text'] for n in dump() if n['text'] and n['package'] == PKG]
@@ -151,9 +170,9 @@ def switched():
     v = widget(); press(v)
     v, s = wait(lambda v: one(v, 'risk') == LINE and fresh(v), 150)
     check('那一行照 alerts.json 的字', one(v, 'risk') == LINE, [s, v.get('risk'), LINE])
-    check('切換後 6 人和順序跟 list.json 一樣', v.get('name') == SIX, [v.get('name'), SIX])
-    check('名字下面是名次和方向，沒有分數', all(re.match(r'#\d+ · \S+$', x) for x in v.get('sub', [''])), v.get('sub'))
-    shot('zh-light')
+    shot('zh-light'); got = all_rows(); shot('zh-light-back')
+    check('列前 10 名，順序跟 list.json 一樣，只有名單內 6 人寫著名單幾天', ten(FX[1], got), [got, TOP])
+    check('名字下面是名次和方向，沒有分數', all(re.match(SUB, x) for x in v.get('sub', [''])), v.get('sub'))
     r = node('risk'); n = node('name'); print('NOTE risk bounds', r['bounds'], 'first name', n['bounds'], 'screen', W, H)
 
 def reasoning():
@@ -171,6 +190,7 @@ def trader():
     widget(); tap(node('name')); time.sleep(4)
     t = page_all('trader'); j = '\n'.join(t)
     check('個人明細是「他怎麼交易」，沒有評分', '他怎麼交易' in t and '評分明細' not in j and '評分依據' not in j and not re.search(r'\d 分', j), [x for x in t if '分' in x][:5])
+    check('明細頁寫最近每天的名次', any('最近 3 天的名次：3 → 2 → 1' in x for x in t), [x for x in t if '名次' in x])
     check('五項習慣都在', all(any(x.startswith('· ' + k) for x in t) for k in ('槓桿', '方向', '換手', '持倉時間', '集中度')), [x for x in t if x.startswith('· ')][:8])
     sh('input keyevent HOME')
 
@@ -205,11 +225,11 @@ def switching():
     while time.time() - t < 150:
         v = widget()
         if v: frames.append([v.get('name'), v.get('value'), v.get('sub')])
-        if v.get('name') == SIX and fresh(v): break
+        if heads(v) and fresh(v): break
         time.sleep(0.5)
     # every frame is either still the old ranking, or the six from the list with a number on every row
-    bad = [f for f in frames if f[0] != old.get('name') and not (f[0] == SIX and f[1] and all(f[1]))]
-    check('切換的那一刻：新的 6 人和他們的數字一起出現，沒有只有名字的畫面', bool(frames) and frames[-1][0] == SIX and not bad,
+    bad = [f for f in frames if f[0] != old.get('name') and not (f[0] == TOP[:len(f[0] or [])] and f[1] and all(f[1]))]
+    check('切換的那一刻：新的 6 人和他們的數字一起出現，沒有只有名字的畫面', bool(frames) and frames[-1][0] == TOP[:len(frames[-1][0] or [])] and not bad,
           {'frames': len(frames), 'bad': bad[:3], 'last': frames[-1] if frames else None}); shot('switched-again')
 
 def dots():
@@ -240,19 +260,10 @@ def release():
     ok = a['status'] == 'ok' and time.time() <= time.mktime(time.strptime(a['goodUntil'].replace('Z', 'UTC'), '%Y-%m-%dT%H:%M%Z')) - time.timezone
     want = a['line']['text'] if ok else NO
     check('repo 裡的 APK 讀真的 live-data：那一行和檔案一致', one(v, 'risk') in (want, NO, a['line']['text']) and bool(one(v, 'risk')), [s, one(v, 'risk'), want, a['dataTime'], a['goodUntil']])
-    subs, six = v.get('sub', []), [r['name'] for r in l['rows'] if r['held']]
+    subs = v.get('sub', [])
     if l['ready']:
-        # rows with a warning are taller, so the sixth can start below the edge: scroll the list and join the two views
-        shot('release-apk')
-        x0, y0, x1, y1 = box(node('list'))
-        sh(f'input swipe {(x0 + x1) // 2} {y1 - 40} {(x0 + x1) // 2} {y0 + 40} 900'); time.sleep(2)
-        more = [n['text'] for n in dump() if n['resource-id'] == f'{PKG}:id/name']
-        print('NOTE names before and after scrolling', v['name'], more)
-        first = v['name']
-        k = next((k for k in range(min(len(first), len(more)), 0, -1) if first[-k:] == more[:k]), 0)
-        v['name'] = first + more[k:]
-        check('真的名單已經切換：repo 裡的 APK 列的 6 人和順序跟真的 list.json 一樣，都有數字、沒有分數',
-              v.get('name') == six and bool(v.get('value')) and all(v['value']) and all(re.match(r'#\d+ · \S+$', x) for x in subs), [v.get('name'), six, v.get('value'), subs])
+        shot('release-apk'); got = all_rows()
+        check('repo 裡的 APK 讀真的名單：前 10 名和順序一樣，只標名單內 6 人', ten(l, got) and all(v.get('value', [''])), [got, [r['name'] for r in top(l)], v.get('value')])
     else:
         check('真的 list.json 還沒切換時，小工具維持原本的排名和分數', bool(subs) and all('分' in x for x in subs), subs)
     shot('release-apk-scrolled')
