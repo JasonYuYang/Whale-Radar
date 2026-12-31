@@ -19,6 +19,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function retry(fn) { let err; for (const wait of [0, 2e3, 6e3, 15e3, 30e3]) { if (wait) await sleep(wait); try { return await fn(); } catch (e) { err = e; } } throw err; }
 const api = {
   fills: (user, startTime, endTime) => retry(() => post({ type: 'userFillsByTime', user, startTime, endTime }, 20)),
+  twaps: (user, startTime, endTime) => retry(() => post({ type: 'userTwapSliceFillsByTime', user, startTime, endTime }, 20, 20)).then(l => l.map(x => x.fill)),
   state: user => retry(() => post({ type: 'clearinghouseState', user }, 2)),
   portfolio: user => retry(() => post({ type: 'portfolio', user }, 20)),
   candles: (coin, startTime, endTime) => retry(() => post({ type: 'candleSnapshot', req: { coin, interval: '1h', startTime, endTime } }, 20, 60)),
@@ -61,7 +62,7 @@ for (const x of checked) console.log('VERIFY', JSON.stringify(x));
 const hours = state.files.flatMap(f => read(path.join(out, f)).hours), M = E.extend(fixed, hours);
 if (M.T !== state.last - data.h0 + 1) throw Error(`day files reach hour ${data.h0 + M.T - 1} but state.json says ${state.last}`);
 const list = L.listNow(M, E, rule), lastHour = hours.at(-1);
-state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.accounts.length, unread: lastHour.miss.length, noEquity: state.eq.filter(e => e === null).length,
+state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.accounts.length, unread: L.unread(state, lastHour.miss), noEquity: state.eq.filter(e => e === null).length,
   scorable: list.pool, missing: state.missing.filter(h => h > state.last - 14 * 24).map(L.iso), failed: total.failed, capped: total.capped, lost: total.lost, off: total.off, drift: total.drift, verify: { checked: checked.length, matched: checked.filter(x => x.match).length }, checkedAt: new Date(clock()).toISOString() };
 const st = L.status(state.health, rule, clock()); state.health.status = st.ok ? 'ok' : 'incomplete'; state.health.why = st.why;
 // The homepage and the widget switch to this list once the data has been complete for 48 hours in a row on main. The switch is made once.
@@ -90,7 +91,7 @@ for (const a of Object.keys(cache)) if (!list.rows.some(x => x.a === a)) delete 
 const usable = x => cache[x.a] && clock() - cache[x.a].t < (x.held ? 6 : 48) * L.HOUR;
 const dup = duplicates(list.rows.filter(usable).sort((a, b) => a.place - b.place).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
 const { run, ...listFile } = list;
-const EQUITY_MAX_AGE = 48 * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
+const EQUITY_MAX_AGE = L.EQUITY_HOURS * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
 listFile.rows = list.rows.map(x => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
   const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
   return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
