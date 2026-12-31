@@ -85,6 +85,13 @@
     <string name="trader_habits">How he trades</string>
     <string name="trader_habits_none">Not on the list right now.</string>
     <string name="trader_habits_note">These are habits, not results. Across the two halves of the test period habits mostly carried over (correlation 0.53 to 0.72); profit did not (−0.20). Leverage above 3× is shown as 3× or more.</string>
+    <string name="follow_title">Ten people, 30 days</string>
+    <string name="follow_open">See who is followed and which day it is</string>
+    <string name="follow_unread">The follow data could not be read. Open this page again later.</string>
+    <string name="follow_wait">Gains and losses are shown only after the full 30 days. Looked at earlier, they mostly show which way the market moved, not the person.</string>
+    <string name="follow_people">The ten people</string>
+    <string name="follow_how_title">How this works</string>
+    <string name="follow_how">The top ten at the start, kept even if they later fall out of the top ten, in their starting order. Tap a person to see what they hold now.\n\nThe result is simulated: their positions copied one hour late, in the 12 tracked coins only, after fees and funding, at most 3× leverage; hours that could not be read count as no position. It is not their own profit and no real trade was made.\n\nA 30-day result is no way to pick people: in the two months of data so far, a person’s place over 14 days said almost nothing about their place over the next 14 (correlation −0.04).</string>
     <string name="alerts_title">Risk, and the reasoning behind it</string>
     <string name="alerts_open">Open the full reasoning</string>
     <string name="alerts_never">The hourly risk file has not been read yet. Press ↻ on the widget.</string>

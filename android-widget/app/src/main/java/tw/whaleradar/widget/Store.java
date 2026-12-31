@@ -274,6 +274,24 @@ final class Store {
         }
     }
 
+    // ---- 30 天個人追蹤：打開那一頁時才讀，和小工具的資料分開 ----
+
+    /** 比已存的還舊的檔案不蓋過去。file 要先通過 Follow.parse。 */
+    void saveFollow(JSONObject file) {
+        synchronized (LOCK) {
+            Follow saved = Follow.parse(loadFollow());
+            if (saved == null || Follow.parse(file).dataTime >= saved.dataTime) kv.put("follow", file.toString());
+        }
+    }
+
+    /** 沒存過就是 null。 */
+    JSONObject loadFollow() {
+        synchronized (LOCK) {
+            String text = kv.get("follow");
+            return text == null ? null : parse(text);
+        }
+    }
+
     // ---- 畫面用的資料 ----
 
     /** 畫面要用的一份：名單（照哪一個檔已經決定好）、每個地址讀到的東西、那一行風險。Screen 只收這個型別。 */

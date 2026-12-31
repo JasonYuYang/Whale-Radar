@@ -74,14 +74,14 @@ final class Fakes {
         volatile boolean offline;
         volatile String ranking = ranking(A, B);
         /** 每小時的兩個檔；null 表示讀不到（404）。 */
-        volatile String list, alerts;
+        volatile String list, alerts, follow;
         final java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         volatile Hook hook = (type, user) -> {};
         final Map<String, String> positions = new HashMap<>();
 
         @Override
         public String send(String url, String body) throws IOException {
-            String type = url.endsWith("list.json") ? "list" : url.endsWith("alerts.json") ? "alerts" : "ranking", user = null;
+            String type = url.endsWith("list.json") ? "list" : url.endsWith("alerts.json") ? "alerts" : url.endsWith("follow.json") ? "follow" : "ranking", user = null;
             if (body != null) {
                 type = field(body, "type");
                 user = field(body, "user");
@@ -89,8 +89,8 @@ final class Fakes {
             asked.add(type);
             hook.before(type, user);
             if (offline) throw new IOException("offline");
-            if (type.equals("list") || type.equals("alerts")) {
-                String file = type.equals("list") ? list : alerts;
+            if (type.equals("list") || type.equals("alerts") || type.equals("follow")) {
+                String file = type.equals("list") ? list : type.equals("alerts") ? alerts : follow;
                 if (file == null) throw new IOException("HTTP 404");
                 return file;
             }
