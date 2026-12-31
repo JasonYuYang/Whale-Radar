@@ -110,10 +110,20 @@ final class Follow {
     }
 
     /**
+     * alerts.json 說這一小時的資料完不完整。檔案的 ok 容許兩成帳戶讀不到，而這 10 人的 unread 要晚一小時才算到最新那小時，
+     * 所以一個都沒漏才算完整；有漏但檔案說 ok，就是不知道（null）。
+     */
+    static Boolean complete(JSONObject alerts) {
+        if (!"ok".equals(alerts.optString("status"))) return false;
+        JSONObject health = alerts.optJSONObject("health");
+        return health != null && health.optInt("unread", -1) == 0 ? true : null;
+    }
+
+    /**
      * 資料到什麼時候、完不完整。
      *
      * @param reached  這次有沒有讀到新的檔
-     * @param complete alerts.json 說這一小時的資料完不完整（看全部 288 個帳戶）；不知道就是 null。這 10 人有沒有缺另外看
+     * @param complete {@link #complete}；這 10 人更早的小時有沒有缺另外看
      */
     String data(long now, boolean reached, Boolean complete, ZoneId zone, Words w) {
         boolean zh = w.zh();

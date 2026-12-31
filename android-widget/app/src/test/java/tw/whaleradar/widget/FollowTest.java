@@ -126,6 +126,14 @@ public class FollowTest {
     }
 
     @Test
+    public void theNewestHourIsCompleteOnlyWhenNobodyWasUnread() throws Exception {
+        assertEquals(true, Follow.complete(new JSONObject("{\"status\":\"ok\",\"health\":{\"unread\":0}}")));
+        assertNull(Follow.complete(new JSONObject("{\"status\":\"ok\",\"health\":{\"unread\":10}}")));
+        assertNull(Follow.complete(new JSONObject("{\"status\":\"ok\"}")));
+        assertEquals(false, Follow.complete(new JSONObject("{\"status\":\"incomplete\",\"health\":{\"unread\":0}}")));
+    }
+
+    @Test
     public void positionsInOtherMarketsAreSaidWithTheTimeTheyWereRead() throws Exception {
         Follow f = Follow.parse(file(5));
         Follow.Person p = f.people.get(0);

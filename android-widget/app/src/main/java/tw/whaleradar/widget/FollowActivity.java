@@ -49,7 +49,7 @@ public class FollowActivity extends Activity {
         try {
             store.saveFollow(Follow.read(Api.NET));
             reached = true;
-            complete = "ok".equals(Live.alerts(Api.NET).optString("status"));
+            complete = Follow.complete(Live.alerts(Api.NET));
         } catch (Exception ignored) {
             // 讀不到：照已存的顯示，並寫明
         }
