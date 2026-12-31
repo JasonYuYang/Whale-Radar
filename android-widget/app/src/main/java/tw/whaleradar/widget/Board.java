@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -26,15 +27,21 @@ final class Board {
         final String score;
         /** 名單寫的方向；排名檔沒有這一項，是 null。 */
         final Side side;
+        /** 在不在名單內（名單外的人只是名次靠前）；排名檔列出來的人都算在內。 */
+        final boolean listed;
+        /** 已經連續在名單上幾天；檔案沒寫就是 0。 */
+        final int days;
         /** 檔案裡這一筆的其餘欄位（info、評分明細、槓桿、換手…），給明細頁用。 */
         final JSONObject file;
 
-        private Entry(String address, String name, String rank, String score, Side side, JSONObject file) {
+        private Entry(String address, String name, String rank, String score, Side side, boolean listed, int days, JSONObject file) {
             this.address = address;
             this.name = name;
             this.rank = rank;
             this.score = score;
             this.side = side;
+            this.listed = listed;
+            this.days = days;
             this.file = file;
         }
 
@@ -122,10 +129,13 @@ final class Board {
     private static Entry ranked(JSONObject e) {
         if (e == null) return null;
         String address = e.isNull("address") ? "" : e.optString("address", "");
-        return new Entry(address, str(e, "name"), str(e, "rank"), str(e, "score"), null, e);
+        return new Entry(address, str(e, "name"), str(e, "rank"), str(e, "score"), null, true, 0, e);
     }
 
-    /** 只列名單內的人（和首頁、回測同樣的 6 人）；其餘到第 30 名的人只在明細裡查得到。 */
+    /** 規則只換掉「掉出前 10」的人，所以前 10 名一定包含名單內的 6 人。 */
+    private static final int TOP = 10;
+
+    /** 前 10 名，照名次；名單內的 6 人（和首頁、回測相同）由 listed 標出來。 */
     static Board ofList(JSONObject list, boolean fresh) {
         Board b = new Board(Source.LIST, Screen.parseInstant(list.optString("at")), Screen.parseInstant(list.optString("dataTime")),
                 str(list, "pool"), str(list, "total"), fresh, null);
@@ -133,12 +143,24 @@ final class Board {
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject r = rows.optJSONObject(i);
             if (r == null) continue;
-            Entry e = new Entry(r.optString("a"), str(r, "name"), str(r, "place"), "", Side.parse(r.optJSONObject("side")), r);
+            Entry e = new Entry(r.optString("a"), str(r, "name"), str(r, "place"), "", Side.parse(r.optJSONObject("side")),
+                    r.optBoolean("held"), r.optInt("days"), r);
             b.known.add(e);
-            if (r.optBoolean("held")) b.shown.add(e);
+            if (e.listed || r.optInt("place") <= TOP) b.shown.add(e);
         }
+        b.shown.sort(Comparator.comparingInt(e -> e.file.optInt("place")));
         b.empty = b.shown.isEmpty();
         return b;
+    }
+
+    /** 畫面放得下幾行，就列哪些人：放不下所有人時只列名單內的，才不會讓名單外的人擠掉他們。 */
+    List<Entry> fitting(int rows) {
+        if (shown.size() <= rows) return shown;
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : shown) {
+            if (e.listed && out.size() < rows) out.add(e);
+        }
+        return out;
     }
 
     /** 要去讀倉位的地址：列出來的人裡有地址的，照順序、不重複。 */
@@ -166,6 +188,7 @@ final class Board {
     Tally tally() {
         Tally t = new Tally();
         for (Entry e : shown) {
+            if (!e.listed) continue;
             switch (e.side == null ? Side.Dir.UNKNOWN : e.side.dir) {
                 case LONG: t.longs++; break;
                 case SHORT: t.shorts++; break;
