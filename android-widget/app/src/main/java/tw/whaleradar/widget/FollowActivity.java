@@ -80,14 +80,14 @@ public class FollowActivity extends Activity {
         if (!f.people.isEmpty()) ui.heading(box, R.string.follow_people);
         for (Follow.Person p : f.people) {
             Board.Entry e = board == null ? null : board.detail(p.address);
-            person(f, p, e == null ? null : e.info());
+            person(f, p, e == null ? null : e.file, zone);
         }
         ui.heading(box, R.string.follow_how_title);
         ui.text(box, getString(R.string.follow_how), 13.5f, false, R.color.sub, 0);
         ui.text(box, getString(R.string.disclaimer), 12, false, R.color.sub, 24);
     }
 
-    private void person(Follow f, Follow.Person p, JSONObject info) {
+    private void person(Follow f, Follow.Person p, JSONObject row, ZoneId zone) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
@@ -97,7 +97,7 @@ public class FollowActivity extends Activity {
         card.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
         ui.text(card, p.name, 16, true, R.color.ink, 0);
         int i = 0;
-        for (String s : f.about(p, info, words)) ui.text(card, s, 13, false, i++ == 0 ? R.color.sub : R.color.warn, 2);
+        for (String s : f.about(p, row, zone, words)) ui.text(card, s, 13, false, i++ == 0 ? R.color.sub : R.color.warn, 2);
         String result = f.result(p, words);
         if (result != null) ui.text(card, result, 14, false, R.color.ink, 4);
         card.setOnClickListener(v -> startActivity(new Intent(this, TraderActivity.class)

@@ -43,7 +43,7 @@ public class FollowTest {
 
     private static String all(Follow f, long now, Words w) {
         StringBuilder b = new StringBuilder(f.status(now, Fakes.TAIPEI, w)).append(f.data(now, true, true, Fakes.TAIPEI, w)).append(f.summary(w));
-        for (Follow.Person p : f.people) b.append(f.about(p, null, w)).append(f.result(p, w));
+        for (Follow.Person p : f.people) b.append(f.about(p, null, Fakes.TAIPEI, w)).append(f.result(p, w));
         return b.toString();
     }
 
@@ -101,7 +101,7 @@ public class FollowTest {
         assertTrue(f.result(f.people.get(1), Words.ZH).startsWith("+20.0%"));
         assertEquals("9 人裡有 2 人比一般好", f.summary(Words.ZH).get(0));
         assertTrue(f.summary(Words.ZH).get(1).contains("不判斷是不是運氣"));
-        assertEquals("有 73 小時讀不到", f.about(f.people.get(0), null, Words.ZH).get(1));
+        assertEquals("有 73 小時讀不到", f.about(f.people.get(0), null, Fakes.TAIPEI, Words.ZH).get(1));
     }
 
     @Test
@@ -115,13 +115,29 @@ public class FollowTest {
         assertEquals("這次沒讀到最新的檔案，下面是 1/6 02:00 的資料", f.data(t + HOUR, false, null, Fakes.TAIPEI, Words.ZH));
     }
 
+    /** 「完整」看的是全部帳戶的這一小時；這 10 人自己有缺，就不能寫完整。 */
     @Test
-    public void whatHeHoldsOutsideTheTrackedMarketsIsSaid() throws Exception {
+    public void unreadHoursOfTheTenAreNeverCalledComplete() throws Exception {
+        JSONObject x = file(99);
+        x.getJSONArray("rows").getJSONObject(4).put("unread", 1);
+        Follow f = Follow.parse(x);
+        assertEquals("資料到 1/6 02:00，1 人有讀不到的時間", f.data(f.dataTime, true, true, Fakes.TAIPEI, Words.ZH));
+        assertFalse(f.data(f.dataTime, true, true, Fakes.TAIPEI, Words.EN).contains("complete"));
+    }
+
+    @Test
+    public void positionsInOtherMarketsAreSaidWithTheTimeTheyWereRead() throws Exception {
         Follow f = Follow.parse(file(5));
-        JSONObject info = new JSONObject().put("gross", 100).put("otherNotional", 82);
-        assertEquals("目前 82% 的倉位在其他市場，不在追蹤範圍", f.about(f.people.get(0), info, Words.ZH).get(1));
-        assertEquals(1, f.about(f.people.get(0), info.put("otherNotional", 49), Words.ZH).size());
-        assertEquals("開始時第 1 名", f.about(f.people.get(0), null, Words.ZH).get(0));
+        Follow.Person p = f.people.get(0);
+        JSONObject info = new JSONObject().put("gross", 100).put("otherNotional", 82), row = new JSONObject().put("info", info).put("infoAt", "2026-12-30T15:14:20Z");
+        assertEquals("12/30 23:14 讀到 82% 的倉位在其他市場，不在追蹤範圍", f.about(p, row, Fakes.TAIPEI, Words.ZH).get(1));
+        info.put("otherNotional", JSONObject.NULL);
+        assertEquals("12/30 23:14 沒讀到他在其他市場的倉位", f.about(p, row, Fakes.TAIPEI, Words.ZH).get(1));
+        info.put("otherNotional", 49);
+        assertEquals(1, f.about(p, row, Fakes.TAIPEI, Words.ZH).size());
+        info.put("otherNotional", 82);
+        assertEquals("不知道什麼時候讀的就不寫", 1, f.about(p, row.put("infoAt", JSONObject.NULL), Fakes.TAIPEI, Words.ZH).size());
+        assertEquals("開始時第 1 名", f.about(p, null, Fakes.TAIPEI, Words.ZH).get(0));
     }
 
     @Test
