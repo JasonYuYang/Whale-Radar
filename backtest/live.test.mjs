@@ -139,7 +139,14 @@ assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale 
 // the list's move since yesterday is not computed when one of its accounts could not be read
 { const r0 = E.run(Mx, { from: rule.from, to: Mx.T }), t0 = S.tilt(Mx, r0, Mx.T); assert(Math.abs(t0.own + t0.swap - (t0.now - t0.was)) < 1e-9);
   const j = r0.held[0], keep = Mx.known[j * Mx.T + Mx.T - 1]; Mx.known[j * Mx.T + Mx.T - 1] = 0; assert.deepEqual(S.tilt(Mx, r0, Mx.T), { unknown: true }); Mx.known[j * Mx.T + Mx.T - 1] = keep; }
-const list = L.listNow(Mx, E, rule); assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
+const list = L.listNow(Mx, E, rule);
+// days on the list and daily places, against the run's own log and a fresh ranking of each day
+{ const log = E.run(Mx, { from: rule.from, to: Mx.T }).log, on = (a, x) => x.held.some(j => d.accounts[Mx.d.keep[j]] === a); let i = log.at(-1).i; assert.equal(d.h0 + i, list.selectedAt);
+  for (const x of list.rows) { let n = 0; while (n < log.length && on(x.a, log.at(-1 - n))) n++; assert.equal(x.days, n); assert.equal(x.days > 0, x.held);
+    assert.equal(x.places.at(-1), x.place); assert(x.places.length <= L.PLACES);
+    x.places.forEach((p, q) => { const s = E.scores(Mx, i - 24 * (x.places.length - 1 - q), rule.look), j = Mx.d.keep.indexOf(d.accounts.indexOf(x.a)); assert.equal(p, [...s].filter(v => v > s[j]).length + 1); }); }
+  assert(list.rows.some(x => x.days > 1)); assert(list.rows.some(x => new Set(x.places).size > 1)); }
+ assert.equal(list.rows.filter(x => x.held).length, rule.n); assert(list.rows.length <= 30); assert.equal((list.selectedAt - d.h0 - rule.from) % 24, 0); assert(list.selectedAt <= list.asof && list.asof - list.selectedAt < 24);
 const good = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), bad = L.alertsNow(Mx, S, rule, hl(61, d.h0 + Mx.T - 1), (d.h0 + Mx.T) * H + 7 * 60e3), stale = L.alertsNow(Mx, S, rule, hl(0, d.h0 + Mx.T - 1), (d.h0 + Mx.T + 4) * H);
 assert.equal(good.status, 'ok'); assert(['risk', 'none'].includes(good.line.code));
 for (const x of [bad, stale]) { assert.equal(x.status, 'incomplete'); assert.equal(x.line.text, '資料不完整，無法判斷風險'); assert.equal(x.cards.length, 0); assert(!JSON.stringify(x).includes('沒有新的風險警示')); }

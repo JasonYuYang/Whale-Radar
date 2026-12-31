@@ -92,7 +92,7 @@ const usable = x => cache[x.a] && clock() - cache[x.a].t < (x.held ? 6 : 48) * L
 const dup = duplicates(list.rows.filter(usable).sort((a, b) => a.place - b.place).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
 const { run, ...listFile } = list;
 const EQUITY_MAX_AGE = L.EQUITY_HOURS * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
-listFile.rows = list.rows.map(x => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
+listFile.rows = list.rows.map(({ places, ...x }) => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null, ranks: places } : null;
   const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
   return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
 write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });

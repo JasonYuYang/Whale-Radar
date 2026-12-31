@@ -173,12 +173,17 @@ export function turnover(hours, r, equity, look) {
   }
   return n >= 24 ? { turn: +(usd / equity / n * 24).toFixed(2), turnDays: Math.max(1, Math.round(n / 24)) } : { turn: null, turnDays: null };
 }
+export const PLACES = 14;     // how many daily places back a listed account shows
 /** The list the fixed rule holds right now: the run's last selection, plus any selection hour the run itself has not reached yet. */
 export function listNow(M, E, rule) {
-  const r = E.run(M, { from: rule.from, to: M.T }); let held = r.held, sel = r.log.at(-1).i;
-  for (let i = sel + 24; i <= M.T; i += 24) { held = E.pick(M, i, held, { n: rule.n, look: rule.look }).next; sel = i; }
-  const s = E.scores(M, sel, rule.look), order = [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]), who = j => M.d.accounts[M.d.keep[j]];
-  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, ...habits(M, j, rule.look) });
+  const r = E.run(M, { from: rule.from, to: M.T }), picks = r.log.map(x => ({ i: x.i, held: x.held }));
+  for (let i = picks.at(-1).i + 24; i <= M.T; i += 24) picks.push({ i, held: E.pick(M, i, picks.at(-1).held, { n: rule.n, look: rule.look }).next });
+  const { i: sel, held } = picks.at(-1), ranked = i => { const s = E.scores(M, i, rule.look); return [...s.keys()].filter(j => s[j] > -Infinity).sort((a, b) => s[b] - s[a]); };
+  const back = picks.slice(-PLACES).map(x => ranked(x.i)), order = back.at(-1), who = j => M.d.accounts[M.d.keep[j]];
+  // days: selections in a row that kept the account on the list. places: its place at each of the last daily selections, oldest first, back to the last day it had none.
+  const days = j => { let n = 0; while (n < picks.length && picks.at(-1 - n).held.includes(j)) n++; return n; };
+  const places = j => { const v = back.map(o => o.indexOf(j) + 1); return v.slice(v.lastIndexOf(0) + 1); };
+  const row = (j, held) => ({ a: who(j), place: order.indexOf(j) + 1, held, days: days(j), places: places(j), ...habits(M, j, rule.look) });
   const rows = held.map(j => row(j, true)).sort((a, b) => a.place - b.place).concat(order.filter(j => !held.includes(j)).map(j => row(j, false))).slice(0, 30);
   return { rule: rule.id, asof: M.d.h0 + M.T, selectedAt: M.d.h0 + sel, at: iso(M.d.h0 + sel), pool: order.length, total: M.d.accounts.length, rows, run: r };
 }

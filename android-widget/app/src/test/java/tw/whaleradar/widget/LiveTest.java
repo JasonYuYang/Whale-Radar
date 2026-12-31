@@ -131,29 +131,38 @@ public class LiveTest {
         assertTrue(w.net.asked.contains("ranking"));
     }
 
-    /** 驗收 6：切換後，小工具的 6 人和順序就是 list.json 的名單內 6 人。 */
+    /** 驗收 6：切換後列前 10 名，標成在名單上的就是 list.json 的名單內 6 人，順序相同。 */
     @Test
     public void afterTheSwitchTheSixAndTheirOrderAreTheFiles() throws Exception {
         Fakes.World w = world(true);
         w.update();
-        Screen s = w.screen();
-        List<String> shown = new ArrayList<>();
-        for (Screen.Row r : s.rows) shown.add(r.address);
-        assertEquals(Arrays.asList(SIX), shown);
-        assertEquals(Arrays.asList(SIX), w.store.view().board.addresses());
+        Screen s = w.screen(Integer.MAX_VALUE);
+        List<String> shown = new ArrayList<>(), listed = new ArrayList<>();
+        for (Screen.Row r : s.rows) {
+            shown.add(r.address);
+            if (r.sub.contains("名單")) listed.add(r.address);
+        }
+        // 照名次：名單外的第 6 名排在名單內的第 7 名前面
+        assertEquals(Arrays.asList(SIX[0], SIX[1], SIX[2], SIX[3], SIX[4], EIGHT[6], SIX[5], EIGHT[7]), shown);
+        assertEquals(Arrays.asList(SIX), listed);
         // 名次照檔案（不一定連號），沒有分數
-        assertEquals("#1 · 偏多", s.rows.get(0).sub);
-        assertEquals("#7 · 淨空", s.rows.get(5).sub);
+        assertEquals("#1 · 偏多 · 名單 2 天", s.rows.get(0).sub);
+        assertEquals("#6 · 已對沖", s.rows.get(5).sub);
+        assertEquals("#7 · 淨空 · 名單 7 天", s.rows.get(6).sub);
         for (Screen.Row r : s.rows) assertFalse(r.sub, r.sub.contains("分"));
         assertEquals("12/25 名單", s.rankDate);
         assertFalse(s.rankDateRed);
         assertEquals("59/288 可評分", s.rankRest);
         assertEquals("強平 2 次", s.rows.get(2).tag);
-        // 不再讀排名檔；只讀名單內 6 人的倉位
+        // 不再讀排名檔；只讀畫面上這些人的倉位
         assertFalse(w.net.asked.contains("ranking"));
         JSONObject addr = w.store.load().getJSONObject("addr");
-        assertEquals(6, addr.length());
-        assertFalse(addr.has(EIGHT[7]));
+        assertEquals(8, addr.length());
+        // 放不下所有人（Android 8–11）：只列名單內的人
+        Screen small = w.screen(6);
+        for (int i = 0; i < 6; i++) assertEquals(SIX[i], small.rows.get(i).address);
+        assertEquals(6, small.rows.size());
+        assertEquals(3, w.screen(3).rows.size());
         assertFalse(s.failed);
     }
 
@@ -162,16 +171,16 @@ public class LiveTest {
         Fakes.World w = world(true);
         // 第 2 列在檔案裡是偏空，但主市場讀到的最大倉是做多（預設的假資料）
         w.update();
-        assertEquals("#2 · 淨空", w.screen().rows.get(1).sub);
+        assertEquals("#2 · 淨空 · 名單 3 天", w.screen().rows.get(1).sub);
         assertTrue(w.screen().rows.get(1).pill.startsWith("做多"));
         // 主市場的倉位也是做空時，照檔案寫
         w.net.positions.put(SIX[1], Fakes.state(Fakes.position("ETH", "-10", "300000", "null")));
         w.update();
-        assertEquals("#2 · 偏空", w.screen().rows.get(1).sub);
+        assertEquals("#2 · 偏空 · 名單 3 天", w.screen().rows.get(1).sub);
         w.words = Words.EN;
-        assertEquals("#2 · Short", w.screen().rows.get(1).sub);
-        assertEquals("#3 · Hedged", w.screen().rows.get(2).sub);
-        assertEquals("#4 · Side unknown", w.screen().rows.get(3).sub);
+        assertEquals("#2 · Short · listed 3d", w.screen().rows.get(1).sub);
+        assertEquals("#3 · Hedged · listed 4d", w.screen().rows.get(2).sub);
+        assertEquals("#4 · Side unknown · listed 5d", w.screen().rows.get(3).sub);
     }
 
     /** 讀不到名單檔：保留舊的名單並標成舊的，整次更新不失敗，倉位照讀。 */
@@ -218,12 +227,12 @@ public class LiveTest {
         };
         w.update();
         w.net.hook = (type, user) -> {};
-        assertEquals(6, during.size());
+        assertEquals(8, during.size());
         for (String seen : during) assertEquals("2 #1 · 90 分 $20萬 | 急跌：ETH，預期波動變大，方向不明", seen);
         Screen s = w.screen();
         assertEquals(6, s.rows.size());
         for (Screen.Row r : s.rows) assertEquals("$20萬", r.value);
-        assertEquals("#1 · 偏多", s.rows.get(0).sub);
+        assertEquals("#1 · 偏多 · 名單 2 天", s.rows.get(0).sub);
         assertFalse(s.failed);
     }
 
@@ -279,7 +288,7 @@ public class LiveTest {
     public void anEmptyListCountsAsNothingToReadOnlyWhenItWasActuallyRead() throws Exception {
         Fakes.World w = world(true);
         JSONObject nobody = new JSONObject(w.net.list);
-        for (int i = 0; i < 8; i++) nobody.getJSONArray("rows").getJSONObject(i).put("held", false);
+        nobody.put("rows", new org.json.JSONArray());
         w.net.list = nobody.toString();
         w.update();
         assertEquals(0, w.screen().rows.size());
@@ -470,8 +479,14 @@ public class LiveTest {
             JSONObject r = list.getJSONArray("rows").getJSONObject(i);
             if (r.getBoolean("held")) want.add(r.getString("a"));
         }
-        for (Screen.Row r : w.screen().rows) shown.add(r.address);
+        Screen all = w.screen(Integer.MAX_VALUE);
+        for (Screen.Row r : all.rows) if (r.sub.contains("名單內")) shown.add(r.address);
+        assertEquals(10, all.rows.size());
+        for (int i = 0; i < 10; i++) assertTrue(all.rows.get(i).sub.startsWith("#" + (i + 1) + " · "));
         assertEquals(6, want.size());
+        // 每小時的工作填上每天的名次之後，明細頁會寫出來
+        JSONObject info = list.getJSONArray("rows").getJSONObject(0).getJSONObject("info").put("ranks", new org.json.JSONArray("[4,2,1]"));
+        assertTrue(Notes.record(info, Fakes.TAIPEI, Words.ZH).contains("最近 3 天的名次：4 → 2 → 1"));
         assertEquals(want, shown);
         for (String a : want) assertEquals(5, Notes.habits(w.store.view().board.detail(a), "x", Fakes.TAIPEI, Words.ZH).size());
     }
