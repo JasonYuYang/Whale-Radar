@@ -28,7 +28,9 @@ export function changeText({ coin, was, now }, money) {
   if (!was) return `新開 ${coin} ${side(now)} ${b}`;
   if (!now) return `平掉 ${coin} ${side(was)} ${a}`;
   if (was * now < 0) return `${coin} 由${side(was)} ${a} 反手成${side(now)} ${b}`;
-  return `${coin} ${side(now)}由 ${a} ${Math.abs(now) > Math.abs(was) ? '加' : '減'}到 ${b}`;
+  const bigger = Math.abs(now) > Math.abs(was);
+  if (a === b) return `${coin} ${side(now)} ${b}，${bigger ? '加' : '減'}了 ${money(Math.abs(now - was))}`;     // too close for the rounding to show
+  return `${coin} ${side(now)}由 ${a} ${bigger ? '加' : '減'}到 ${b}`;
 }
 
 /**

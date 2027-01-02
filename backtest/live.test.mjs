@@ -249,6 +249,8 @@ console.log('cards: one line per account, round trips folded, unread is not clos
   assert.equal(mixed.level, 'review'); assert.equal(mixed.code, 'cut'); assert.equal(mixed.trade, false);
   const [same] = card([[8, 0], [5, 2], [0, 0]]);
   assert.equal(same.why, `24 小時淨變動較大的 2 個大戶，動作都偏空。金額最大的是 ${names[0]}：平掉 800 萬美元的多單。其中 2 個減多單，可能是看法改變，也可能只是停利或調整資金`); assert.equal(same.code, 'cut-long');
+  // the file says which zone its card times are in: files from before this release are UTC and do not
+  assert.equal(good.cardTimes, 'Asia/Taipei');
   // every time on a card is Taiwan time: eight hours after the UTC hour it stands for
   assert.equal(Date.parse(`2027-${when.slice(0, 5).replace('/', '-')}T${when.slice(6)}Z`) % (24 * H), ((d.h0 + at + 8) % 24) * H);
   // the list's two fields: what is held now and the net change over 24 hours, both at the price now; unread stays unread

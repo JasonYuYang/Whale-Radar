@@ -141,7 +141,7 @@ final class Board {
     static Board ofList(JSONObject list, boolean fresh) {
         Board b = new Board(Source.LIST, Screen.parseInstant(list.optString("at")), Screen.parseInstant(list.optString("dataTime")),
                 str(list, "pool"), str(list, "total"), fresh, null);
-        b.changeUsd = list.optDouble("changeUsd", 0);
+        b.changeUsd = list.optDouble("changeUsd", 250_000);
         JSONArray rows = list.optJSONArray("rows");
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject r = rows.optJSONObject(i);

@@ -179,6 +179,7 @@ abstract class Words {
             if (was == 0) return "新開 " + coin + " " + to + " " + b;
             if (now == 0) return "平掉 " + coin + " " + from + " " + a;
             if (was * now < 0) return coin + " 由" + from + " " + a + " 反手成" + to + " " + b;
+            if (a.equals(b)) return coin + " " + to + " " + b + "，" + (Math.abs(now) > Math.abs(was) ? "加" : "減") + "了 " + money(Math.abs(now - was));
             return coin + " " + to + "由 " + a + (Math.abs(now) > Math.abs(was) ? " 加到 " : " 減到 ") + b;
         }
         @Override String noPosition() { return "空倉"; }
@@ -266,12 +267,13 @@ abstract class Words {
         @Override String score(String score) { return "Score " + score; }
         @Override float lineHeight() { return 1.22f; }
         @Override String side(boolean isLong) { return isLong ? "Long" : "Short"; }
-        @Override String more(int n) { return n > 0 ? ", " + n + " more" : ""; }
+        @Override String more(int n) { return n > 0 ? " +" + n : ""; }
         @Override String change(String coin, double was, double now) {
             String a = money(Math.abs(was)), b = money(Math.abs(now)), from = was > 0 ? "long" : "short", to = now > 0 ? "long" : "short";
             if (was == 0) return "Opened " + coin + " " + to + ", " + b;
             if (now == 0) return "Closed " + coin + " " + from + ", " + a;
             if (was * now < 0) return coin + " turned from " + from + " " + a + " to " + to + " " + b;
+            if (a.equals(b)) return coin + " " + to + " " + b + ", " + (Math.abs(now) > Math.abs(was) ? "raised" : "cut") + " by " + money(Math.abs(now - was));
             return coin + " " + to + (Math.abs(now) > Math.abs(was) ? " raised from " : " cut from ") + a + " to " + b;
         }
         @Override String noPosition() { return "No position"; }

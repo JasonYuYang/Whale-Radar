@@ -17,6 +17,7 @@ test('what one account did in 24 hours', () => {
   assert.equal(say(0, -5e5), '新開 ETH 空單 $50萬');
   assert.equal(say(1.38e6, 8.27e6), 'ETH 多單由 $138萬 加到 $827萬');
   assert.equal(say(-8e6, -2e6), 'ETH 空單由 $800萬 減到 $200萬');
+  assert.equal(say(100.1e6, 100.4e6), 'ETH 多單 $1.00億，加了 $30萬');
   assert.equal(say(1e6, -2e6), 'ETH 由多單 $100萬 反手成空單 $200萬');
   assert.equal(dayText([{ coin: 'ETH', was: 3.73e6, now: 0 }], { money }), '24 小時內：平掉 ETH 多單 $373萬');
   assert.match(dayText([1, 2, 3].map(() => ({ coin: 'ETH', was: 3.73e6, now: 0 })), { money }), /，另有 1 筆變動$/);
