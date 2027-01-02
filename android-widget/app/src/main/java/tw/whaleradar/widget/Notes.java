@@ -146,6 +146,24 @@ final class Notes {
         return out;
     }
 
+    /**
+     * 24 小時內做了什麼：list.json 的 changes（12 檔幣、進出後的淨變動），一筆一行。
+     * 讀不到（或舊檔案沒有這一項）就寫讀不到，不能寫成沒有變動。
+     */
+    static List<String> day(JSONObject row, double changeUsd, Words w) {
+        List<String> out = new ArrayList<>();
+        JSONArray changes = row == null ? null : row.optJSONArray("changes");
+        for (int i = 0; changes != null && i < changes.length(); i++) {
+            JSONObject c = changes.optJSONObject(i);
+            double was = c == null ? Double.NaN : c.optDouble("was"), now = c == null ? Double.NaN : c.optDouble("now");
+            if (Double.isNaN(was) || Double.isNaN(now) || c.optString("coin").isEmpty()) return day(null, changeUsd, w);
+            out.add(w.change(c.optString("coin"), was, now));
+        }
+        if (changes == null) out.add(w.zh() ? "24 小時內的變動讀不到" : "Changes over 24 hours could not be read");
+        else if (out.isEmpty()) out.add(w.zh() ? "12 檔幣沒有超過 " + w.money(changeUsd) + " 的變動" : "No change above " + w.money(changeUsd) + " in the 12 coins");
+        return out;
+    }
+
     /** 帳面：淨值、所有倉位合計和淨方向、成交紀錄接不上的地方。 */
     static List<String> book(JSONObject info, Words w) {
         List<String> out = new ArrayList<>();

@@ -139,6 +139,13 @@ assert(Mx.d.events.filter(e => e[0] >= T).every(e => Mx.base.has(e[2])), 'whale 
 // the list's move since yesterday is not computed when one of its accounts could not be read
 { const r0 = E.run(Mx, { from: rule.from, to: Mx.T }), t0 = S.tilt(Mx, r0, Mx.T); assert(Math.abs(t0.own + t0.swap - (t0.now - t0.was)) < 1e-9);
   const j = r0.held[0], keep = Mx.known[j * Mx.T + Mx.T - 1]; Mx.known[j * Mx.T + Mx.T - 1] = 0; assert.deepEqual(S.tilt(Mx, r0, Mx.T), { unknown: true }); Mx.known[j * Mx.T + Mx.T - 1] = keep; }
+// price is not trading: the same coins held through a 10% fall move the list's net side, and none of it is called a trade
+{ const rows = [...Mx.keep ?? Mx.d.keep], HRS = 30, r1 = E.run(Mx, { from: rule.from, to: T }), held = r1.held.map(j => M.d.keep[j]), px0 = d.price.map(p => p[T]);
+  const make = sell => Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px: px0.map(v => v * (1 - .1 * Math.max(0, i) / HRS)), fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
+    d.accounts.forEach((_, r) => { x.pos[r] = d.coins.map((_, k) => k ? 0 : (sell && i >= 20 ? 5e5 : 1e6) / px0[0]); if (q === 0 || i === 0) x.eq[r] = [1e6, (base + i) * H]; }); return x; });
+  for (const sell of [false, true]) { const Mt = E.extend(M, make(sell)), res = E.run(Mt, { from: rule.from, to: Mt.T }), t = S.tilt(Mt, res, Mt.T);
+    assert(Math.abs(t.trade + t.price + t.swap - (t.now - t.was)) < 1e-9, 'three parts add up'); if (sell) assert(t.trade < -.4 && t.trade > -.5, String(t.trade)); else { assert.equal(t.trade, 0); assert(t.price < -.05, String(t.price)); } } }
+console.log('the list since yesterday: trades, price and members are kept apart');
 const list = L.listNow(Mx, E, rule);
 // days on the list and daily places, against the run's own log and a fresh ranking of each day
 { const log = E.run(Mx, { from: rule.from, to: Mx.T }).log, on = (a, x) => x.held.some(j => d.accounts[Mx.d.keep[j]] === a); let i = log.at(-1).i; assert.equal(d.h0 + i, list.selectedAt);
@@ -233,3 +240,23 @@ console.log('newest hour without its closing price: held back, not guessed');
   const half = E.extend(M, hand.map((x, q) => ({ ...x, px: px.map((v, k) => k ? v : v * (1 - .05 * Math.max(0, q - 25) / 15)), miss: d.accounts.map((_, r) => r).filter(r => r !== rows[1]) }))), cheap = S.advise(half, at).cards.find(c => c.coin === 'BTC');
   assert.equal(cheap.facts.find(f => f.who === who('opensA')).text, '新開多單 475 萬美元'); }
 console.log('cards: one line per account, round trips folded, unread is not closed');
+// most accounts reducing while the money and the votes go the other way: the title says the votes and the largest move, not only 「減倉」
+{ const px = d.price.map(p => p[T]), rows = [...Mx.base].slice(0, 3), usd = x => x * 1e6 / px[1], HRS = 30, at = T + HRS, when = S.when(M, at), names = rows.map(r => d.accounts[r].slice(0, 6));
+  const card = plan => { const hand = Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px, fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
+    d.accounts.forEach((_, r) => { const z = rows.indexOf(r); if (z < 0) x.miss.push(r); else x.pos[r] = d.coins.map((_, k) => k === 1 ? usd(plan[z][i < 20 ? 0 : 1]) : 0); }); return x; }); const Mh = E.extend(M, hand); return [S.advise(Mh, at).cards.find(c => c.coin === 'ETH'), Mh]; };
+  const [mixed, Mh] = card([[1.38, 8.27], [5, 2], [-4, -1]]);
+  assert.equal(mixed.why, `24 小時淨變動較大的 3 個大戶，2 個偏多、1 個偏空，意見不一。金額最大的是 ${names[0]}：多單由 138 萬美元加到 827 萬美元。其中 1 個減多單、1 個減空單，可能是看法改變，也可能只是停利或調整資金`);
+  assert.equal(mixed.level, 'review'); assert.equal(mixed.code, 'cut'); assert.equal(mixed.trade, false);
+  const [same] = card([[8, 0], [5, 2], [0, 0]]);
+  assert.equal(same.why, `24 小時淨變動較大的 2 個大戶，動作都偏空。金額最大的是 ${names[0]}：平掉 800 萬美元的多單。其中 2 個減多單，可能是看法改變，也可能只是停利或調整資金`); assert.equal(same.code, 'cut-long');
+  // every time on a card is Taiwan time: eight hours after the UTC hour it stands for
+  assert.equal(Date.parse(`2027-${when.slice(0, 5).replace('/', '-')}T${when.slice(6)}Z`) % (24 * H), ((d.h0 + at + 8) % 24) * H);
+  // the list's two fields: what is held now and the net change over 24 hours, both at the price now; unread stays unread
+  assert.deepEqual(L.bookOf(Mh, rows[0], E.DEFAULTS.eventUsd), { coins: { ETH: 8270000 }, changes: [{ coin: 'ETH', was: 1380000, now: 8270000 }] });
+  assert.deepEqual(L.bookOf(Mh, rows[0], 7e6).changes, []); assert.deepEqual(L.bookOf(Mh, 200, 1), { coins: null, changes: null });
+  const cut = { ...Mh, held: Mh.held.map((x, n) => n + Mh.heldFrom === Mh.T - 25 ? x.map(() => null) : x) };
+  assert.deepEqual(L.bookOf(cut, rows[0], 1), { coins: { ETH: 8270000 }, changes: null }, 'read now, not read a day ago: the change is unknown');
+  const flat = card([[3.73, 0], [0, 0], [0, 0]])[1]; assert.deepEqual(L.bookOf(flat, rows[0], E.DEFAULTS.eventUsd), { coins: {}, changes: [{ coin: 'ETH', was: 3730000, now: 0 }] }, 'just closed is not the same as flat all along');
+  const risen = { ...Mh, d: { ...Mh.d, price: Mh.d.price.map((p, k) => k === 1 ? p.map((v, i) => i === Mh.T ? v * 2 : v) : p) } }; assert.deepEqual(L.bookOf(risen, rows[1], 1).changes, [{ coin: 'ETH', was: 1e7, now: 4e6 }], 'both ends at the same price');
+  const noPrice = { ...Mh, d: { ...Mh.d, price: Mh.d.price.map((p, k) => k === 1 ? p.map((v, i) => i === Mh.T ? null : v) : p) } }; assert.deepEqual(L.bookOf(noPrice, rows[0], 1), { coins: null, changes: null }, 'a holding without a price is not shown as nothing'); }
+console.log('cards say the votes and the largest move; 24-hour changes keep unread apart from flat');

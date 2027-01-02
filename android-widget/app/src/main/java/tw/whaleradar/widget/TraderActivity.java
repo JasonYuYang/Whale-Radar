@@ -83,6 +83,9 @@ public class TraderActivity extends Activity {
             List<String> facts = Notes.book(info, words);
             facts.addAll(Notes.record(info, zone, words));
             know(box, info, facts, R.string.trader_know_when_list);
+            ui.heading(box, R.string.trader_day);
+            for (String s : Notes.day(d == null ? null : d.file, board.changeUsd, words)) ui.text(box, "· " + s, 14, false, R.color.ink, 4);
+            ui.text(box, getString(R.string.trader_day_note, board.dataTime > 0 ? words.md(board.dataTime, zone) + " " + Screen.hm(board.dataTime, zone) : "—"), 12, false, R.color.sub, 6);
             habits(box, d, d == null ? "" : Screen.brief(d, pos, words), zone);
         } else {
             know(box, info, Notes.facts(info, zone, words), R.string.trader_know_when);

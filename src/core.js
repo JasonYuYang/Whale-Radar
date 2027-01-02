@@ -16,7 +16,7 @@ const HEDGE_SHARE = 0.5;
 const MAX_LEVERAGE = 1000; // finite, so it survives JSON storage
 
 /** @typedef {{t:number, equity:number, pnl:number}} Point */
-/** @typedef {{coin:string, size:number, value:number, price:number, leverage:number, upnl:number, liqPct:number|null}} Position */
+/** @typedef {{coin:string, size:number, value:number, price:number, leverage:number, upnl:number, liqPct:number|null, entry?:number|null}} Position */
 /** @typedef {{days:number, sharpe:number, drawdown:number, consistency:number}} Stats */
 /** @typedef {{leverage:number, liqPct:number}} Risk */
 /** @typedef {{address:string, stats:Stats|null, risk:Risk|null}} Candidate */
@@ -53,7 +53,7 @@ export function parsePositions(raw) {
       const liq = p.liquidationPx == null ? null : num(p.liquidationPx);
       return {
         coin: String(p.coin), size, value, price,
-        leverage: num(p.leverage.value), upnl: num(p.unrealizedPnl),
+        leverage: num(p.leverage.value), upnl: num(p.unrealizedPnl), entry: p.entryPx == null ? null : num(p.entryPx),
         liqPct: liq === null ? null : (Math.abs(price - liq) / price) * 100,
       };
     })

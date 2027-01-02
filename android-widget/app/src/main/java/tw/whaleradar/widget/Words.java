@@ -80,6 +80,12 @@ abstract class Words {
 
     abstract String side(boolean isLong);
 
+    /** 接在最大那筆倉位後面：另外還有幾個倉位；沒有就是空字串。 */
+    abstract String more(int n);
+
+    /** 24 小時內一個幣的淨變動，兩端都是以現價計的美元，多單是正數。和網頁 src/day.js 的 changeText() 一致。 */
+    abstract String change(String coin, double was, double now);
+
     abstract String noPosition();
 
     /** 成交方向：API 給的英文（"Open Long"、"Close Short"、"Long > Short"…）換成這個語言；不認得的照原樣。 */
@@ -155,7 +161,7 @@ abstract class Words {
                 case "recovered": return "急跌後回升";
                 case "trade-long": case "trade-short": return "進入人工複核";
                 case "conflict": return "訊號互相矛盾";
-                case "cut": case "cut-long": case "cut-short": return "大戶減倉";
+                case "cut": case "cut-long": case "cut-short": return "有大戶減倉";
                 case "crowd-long": case "crowd-short": return "同一邊擁擠";
                 case "crowd-shift": return "持倉人數改變";
                 case "research": return "只觀察";
@@ -167,6 +173,14 @@ abstract class Words {
         @Override String score(String score) { return score + " 分"; }
         @Override float lineHeight() { return 1.48f; }
         @Override String side(boolean isLong) { return isLong ? "做多" : "做空"; }
+        @Override String more(int n) { return n > 0 ? " 另 " + n + " 個" : ""; }
+        @Override String change(String coin, double was, double now) {
+            String a = money(Math.abs(was)), b = money(Math.abs(now)), from = was > 0 ? "多單" : "空單", to = now > 0 ? "多單" : "空單";
+            if (was == 0) return "新開 " + coin + " " + to + " " + b;
+            if (now == 0) return "平掉 " + coin + " " + from + " " + a;
+            if (was * now < 0) return coin + " 由" + from + " " + a + " 反手成" + to + " " + b;
+            return coin + " " + to + "由 " + a + (Math.abs(now) > Math.abs(was) ? " 加到 " : " 減到 ") + b;
+        }
         @Override String noPosition() { return "空倉"; }
         @Override String unavailable() { return "讀不到"; }
         @Override String noLiquidationPrice() { return "無"; }
@@ -240,7 +254,7 @@ abstract class Words {
                 case "recovered": return "Recovered after a fall";
                 case "trade-long": case "trade-short": return "For manual review";
                 case "conflict": return "Signals disagree";
-                case "cut": case "cut-long": case "cut-short": return "Large accounts reducing";
+                case "cut": case "cut-long": case "cut-short": return "Some large accounts reducing";
                 case "crowd-long": case "crowd-short": return "Crowded on one side";
                 case "crowd-shift": return "Holders shifting";
                 case "research": return "Watch only";
@@ -252,6 +266,14 @@ abstract class Words {
         @Override String score(String score) { return "Score " + score; }
         @Override float lineHeight() { return 1.22f; }
         @Override String side(boolean isLong) { return isLong ? "Long" : "Short"; }
+        @Override String more(int n) { return n > 0 ? ", " + n + " more" : ""; }
+        @Override String change(String coin, double was, double now) {
+            String a = money(Math.abs(was)), b = money(Math.abs(now)), from = was > 0 ? "long" : "short", to = now > 0 ? "long" : "short";
+            if (was == 0) return "Opened " + coin + " " + to + ", " + b;
+            if (now == 0) return "Closed " + coin + " " + from + ", " + a;
+            if (was * now < 0) return coin + " turned from " + from + " " + a + " to " + to + " " + b;
+            return coin + " " + to + (Math.abs(now) > Math.abs(was) ? " raised from " : " cut from ") + a + " to " + b;
+        }
         @Override String noPosition() { return "No position"; }
         @Override String unavailable() { return "Unavailable"; }
         @Override String noLiquidationPrice() { return "None"; }

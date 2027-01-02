@@ -16,7 +16,7 @@
     <string name="s1_name">Sample A</string>
     <string name="s1_sub">#1 · Long</string>
     <string name="s1_value">$4.20M</string>
-    <string name="s1_pill">Long BTC +2</string>
+    <string name="s1_pill">Long BTC, 2 more</string>
     <string name="s2_name">Sample B</string>
     <string name="s2_sub">#2 · Short</string>
     <string name="s2_value">$1.80M</string>
@@ -28,7 +28,7 @@
     <string name="s4_name">Sample D</string>
     <string name="s4_sub">#4 · Long</string>
     <string name="s4_value">$960K</string>
-    <string name="s4_pill">Long SOL +1</string>
+    <string name="s4_pill">Long SOL, 1 more</string>
     <string name="s5_name">Sample E</string>
     <string name="s5_sub">#5 · Net short</string>
     <string name="s5_value">$2.60M</string>
@@ -38,7 +38,7 @@
     <string name="s6_value">$730K</string>
     <string name="s6_pill">Long HYPE</string>
     <string name="help_title">What this is and how to read it</string>
-    <string name="help_what">This is a list under test. It is not a signal and not investment advice.\n\nOne fixed rule picks six accounts once a day, at 14:00 UTC, from 288 large Hyperliquid accounts: the last 14 days of daily return divided by its swings, and an account stays until it falls out of the top ten. The widget shows the top ten; only the six marked “listed Nd” are on the list, and N is how many days in a row the rule has kept them there.\n\nWhat is being tested is the rule, not these people: places move fast and the list often changes within days. There is no evidence so far that this list beats picking at random.\n\nWhy 1.7 shows different people: up to 1.6 the widget ranked about 30 accounts on four scores, while the backtest used another rule and another list. Not one account was on both. Now the homepage, the widget and the backtest read the same list. The widget switches to it once the hourly data has been complete for 48 hours in a row; until then it keeps the old ranking, with scores.\n\nLimits: positions on other exchanges are invisible; what you see as a short may be half of a hedge. The line at the top reports price falls that already happened; it does not predict.</string>
+    <string name="help_what">This is a list under test. It is not a signal and not investment advice.\n\nOne fixed rule picks six accounts once a day, at 22:00 Taiwan time, from 288 large Hyperliquid accounts: the last 14 days of daily return divided by its swings, and an account stays until it falls out of the top ten. The widget shows the top ten; only the six marked “listed Nd” are on the list, and N is how many days in a row the rule has kept them there.\n\nWhat is being tested is the rule, not these people: places move fast and the list often changes within days. There is no evidence so far that this list beats picking at random.\n\nWhy 1.7 shows different people: up to 1.6 the widget ranked about 30 accounts on four scores, while the backtest used another rule and another list. Not one account was on both. Now the homepage, the widget and the backtest read the same list. The widget switches to it once the hourly data has been complete for 48 hours in a row; until then it keeps the old ranking, with scores.\n\nLimits: positions on other exchanges are invisible; what you see as a short may be half of a hedge. The line at the top reports price falls that already happened; it does not predict.</string>
     <string name="help_legend_title">What each number means</string>
     <string name="help_use_title">A one-minute routine</string>
     <string name="trader_open">View this account on Hyperliquid</string>
@@ -82,6 +82,8 @@
     <string name="help_flags_intro">The orange text under a name is something to know before following. Tap the row for the full explanation. The line at the top of the widget is the hourly risk line; tap it for the reasoning.</string>
     <string name="help_flags_note">No orange text does not mean safe, only that these checks found nothing. For the six on the list they are re-read every hour; for the others when their holdings change or once a day.</string>
     <string name="trader_know_when_list">This part is read once an hour for the six on the list, and for the others when their recorded holdings change or once a day. “Open positions” below is live.</string>
+    <string name="trader_day">Last 24 hours</string>
+    <string name="trader_day_note">Up to %1$s. Only the 12 tracked coins, net of trades both ways, all at the current price: a price move alone is not a change.</string>
     <string name="trader_habits">How he trades</string>
     <string name="trader_habits_none">Not on the list right now.</string>
     <string name="trader_habits_note">These are habits, not results. Across the two halves of the test period habits mostly carried over (correlation 0.53 to 0.72); profit did not (−0.20). Leverage above 3× is shown as 3× or more.</string>
@@ -105,20 +107,20 @@
     <string name="alerts_none">No notes right now.</string>
     <string name="alerts_act">ACTION</string>
     <string name="alerts_why">REASON</string>
-    <string name="alerts_facts">FACTS</string>
+    <string name="alerts_facts">FACTS (TAIWAN TIME)</string>
     <string name="alerts_more">and %1$d more accounts</string>
     <string name="alerts_steps">REASONING</string>
     <string name="alerts_pass">Passes the bar: </string>
     <string name="alerts_fail">Does not pass the bar: </string>
     <string name="alerts_against">EVIDENCE AGAINST</string>
     <string name="alerts_drop">NO LONGER HOLDS WHEN</string>
-    <string name="alerts_until">%1$s, or after %2$s</string>
+    <string name="alerts_until">%1$s, or after %2$s (Taiwan time)</string>
     <string name="alerts_time">DATA TIME</string>
     <string-array name="help_legend">
         <item>Account|Start of the address. Tap the row for his positions and fills.</item>
         <item>Place and side|His place under the fixed rule, and his net side after longs, shorts and spot in every market are set against each other. “Net long / Net short” means the position shown points the other way. There is no overall score. Before the switch this shows the old rank and score.</item>
         <item>7-day P&amp;L|Green is up over the 7 days, red is down; grey means the data is old.</item>
-        <item>Top position|Size, side and coin of his largest main-market position. Not his capital. “+1” means one more position, possibly the other way.</item>
+        <item>Top position|Size, side and coin of his largest main-market position. Not his capital. “1 more” means one more position, possibly the other way.</item>
         <item>To liquidation|How far price must move against his most exposed position before it is liquidated. Red below 10%. It is his number: with more leverage you are liquidated much sooner.</item>
         <item>Orange warnings|Things to know before following, two at most. Each is explained below.</item>
     </string-array>

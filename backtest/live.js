@@ -192,6 +192,17 @@ export function listNow(M, E, rule) {
 
 const FULL = ['act', 'why', 'facts', 'steps', 'against', 'drop', 'until'];
 /** alerts.json: the one line for the top of a screen and the full reasoning behind it. A card missing any required part is not shown. */
+/**
+ * What one account holds in the 12 coins at the last hour, and what it did over the 24 hours before, in dollars at the last price, so a move in
+ * the price alone is no change. null means it could not be read at one of the two ends; that is not the same as flat, or as no change.
+ */
+export function bookOf(M, r, minUsd) {
+  const at = i => i >= M.heldFrom && M.held[i - M.heldFrom]?.[r] || null, now = at(M.T - 1), was = at(M.T - 25), px = M.d.price.map(p => p[M.T]);
+  const ok = v => !!v && v.every((x, k) => !x || px[k] > 0), usd = (v, k) => Math.round(v[k] * (px[k] || 0)) + 0;
+  const coins = ok(now) ? Object.fromEntries(M.d.coins.map((c, k) => [c, usd(now, k)]).filter(x => x[1])) : null;
+  const changes = coins && ok(was) ? M.d.coins.map((coin, k) => ({ coin, was: usd(was, k), now: usd(now, k) })).filter(x => Math.abs(x.now - x.was) >= minUsd).sort((a, b) => Math.abs(b.now - b.was) - Math.abs(a.now - a.was)) : null;
+  return { coins, changes };
+}
 export function alertsNow(M, S, rule, health, now) {
   const a = S.advise(M, M.T), ok = c => FULL.every(k => Array.isArray(c[k]) ? c[k].length : c[k]), cards = a.cards.filter(ok), st = status(health, rule, now);
   const risk = cards.filter(c => c.level === 'risk').map(c => c.coin);
