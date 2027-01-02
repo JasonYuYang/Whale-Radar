@@ -10,8 +10,8 @@ android {
         applicationId 'tw.whaleradar.widget'
         minSdk 26
         targetSdk 35
-        versionCode 10
-        versionName '1.7.1'
+        versionCode 11
+        versionName '1.7.2'
         // 測試時可以用 -PrankingUrl=… 指到別的分支的排名檔；正式版一律讀 main
         // 每小時的兩個檔（list.json、alerts.json）所在的位置；測試時可以用 -PliveUrl=… 指到測試分支
         buildConfigField 'String', 'LIVE_URL', "\"${project.findProperty('liveUrl') ?: 'https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/'}\""
