@@ -185,9 +185,9 @@ function labelOf(row, main) {
 function topOf(r) {
   const known = !!r.info && r.side.dir !== 'unknown', top = known ? r.info?.top : null, held = Object.entries(r.coins ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
   const main = top ? { coin: top.coin, long: top.long, usd: top.value, entry: top.entry } : !known && held ? { coin: held[0], long: held[1] > 0, usd: Math.abs(held[1]), entry: null } : null;
-  if (!main) return [known || r.coins ? '沒有倉位' : '倉位沒讀到'];
+  if (!main) return [known ? '沒有倉位' : r.coins ? '12 檔幣沒有倉位，其他的沒讀到' : '倉位沒讀到'];
   const back = against(r.coins, main.long), word = (/** @type {boolean} */ long) => side(/** @type {Position} */ ({ size: long ? 1 : -1 }));
-  return ['最大倉 ', word(main.long), ` ${main.coin} ${money(main.usd)}${main.entry ? `（${entry(main.entry)}）` : ''}`, ...(back ? ['，也有', word(!main.long), ` ${back.coin} ${money(Math.abs(back.usd))}`] : [])];
+  return [known ? '最大倉 ' : '12 檔幣最大倉 ', word(main.long), ` ${main.coin} ${money(main.usd)}${main.entry ? `（${entry(main.entry)}）` : ''}`, ...(back ? ['，也有', word(!main.long), ` ${back.coin} ${money(Math.abs(back.usd))}`] : [])];
 }
 /** How many of them are long and short each coin. @param {import('./live.js').Row[]} rows */
 function tallyRow(rows) {

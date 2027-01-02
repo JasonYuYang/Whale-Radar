@@ -149,20 +149,14 @@ final class Render {
             }
         }
         fitHeader(c, rv, k, wDp, failed, updating, hRead + hRank + hRest);
-        // 各行寬度：先縮曲線，再縮字保住曲線，真的放不下才拿掉曲線
+        // 各行寬度：曲線優先留著，先縮字，再把「另 N 個」改成「+N」，真的放不下才拿掉曲線
         String colPosition = c.getString(R.string.col_position), colLiq = c.getString(R.string.col_liq);
-        float chartW = CHART_W_DP, chartH = rowDp > 0 ? Math.max(12, Math.min(CHART_H_DP, rowDp - 8)) : CHART_H_DP;
+        float chartW = Fit.CHART_W, chartH = rowDp > 0 ? Math.max(12, Math.min(CHART_H_DP, rowDp - 8)) : CHART_H_DP;
         if (wDp > 0) {
-            float room = wDp - SIDE_DP, text = textWidth(rows, colPosition, colLiq, k, font);
-            if (room - CHART_MARGIN_DP - text < CHART_MIN_DP) {
-                k = Math.max(floor, k * (room - CHART_MARGIN_DP - CHART_MIN_DP) / text);
-                text = textWidth(rows, colPosition, colLiq, k, font);
-            }
-            chartW = Math.min(CHART_W_DP, room - CHART_MARGIN_DP - text);
-            if (chartW < CHART_MIN_DP - 1) {
-                chartW = 0;
-                if (text > room) k = Math.max(floor, k * room / text);
-            }
+            Fit fit = Fit.of(k, floor, wDp - SIDE_DP, (scale, brief) -> textWidth(rows, colPosition, colLiq, scale, font, brief));
+            k = fit.scale;
+            chartW = fit.chart;
+            if (fit.brief) for (Screen.Row r : rows) r.pill = r.briefPill;
         }
         // 離強平那一欄各行同寬，欄名才對得齊
         int liqPx = (int) Math.ceil(liqWidth(rows, colLiq, k, font) * dm.density);
@@ -231,10 +225,10 @@ final class Render {
 
     /** 上下留白（dp），和 widget.xml 一致。 */
     private static final float PAD_V_DP = 10 + 8;
-    private static final float HEADER_SP = 17 + 12, SIDE_DP = 32, CHART_MARGIN_DP = 6 + 8, LIQ_GAP_DP = 8, PILL_PAD_DP = 10;
+    private static final float HEADER_SP = 17 + 12, SIDE_DP = 32, LIQ_GAP_DP = 8, PILL_PAD_DP = 10;
     private static final float NAME_SP = 15, SUB_SP = 11.5f, STALE_SP = 10.5f, VALUE_SP = 14, MUTED_SP = 12, PILL_SP = 10.5f,
             LIQ_SP = 12, LABEL_SP = 10;
-    private static final float CHART_W_DP = 64, CHART_H_DP = 22, MIN_SCALE = 0.7f, CHART_MIN_DP = 32;
+    private static final float CHART_H_DP = 22, MIN_SCALE = 0.7f;
 
     /** 要放進 hDp 的高度，字要縮成幾倍。rowText 是一行（沒放大時）的文字高度。 */
     private static float fit(float hDp, int n, float rowText, float lineH, float font) {
@@ -281,13 +275,13 @@ final class Render {
     }
 
     /** 左欄、右欄、離強平欄文字需要的寬度（dp），取各行最寬的。 */
-    private static float textWidth(List<Screen.Row> rows, String colPosition, String colLiq, float k, float font) {
+    private static float textWidth(List<Screen.Row> rows, String colPosition, String colLiq, float k, float font, boolean brief) {
         float left = 0, right = width(colPosition, LABEL_SP * k, true, font);
         for (Screen.Row r : rows) {
             left = Math.max(left, Math.max(width(r.name, NAME_SP * k, true, font),
                     Math.max(width(r.sub, SUB_SP * k, false, font), width(r.stale, STALE_SP * k, true, font))));
             right = Math.max(right, Math.max(width(r.value, (r.pill.isEmpty() ? MUTED_SP : VALUE_SP) * k, true, font),
-                    r.pill.isEmpty() ? 0 : width(r.pill, PILL_SP * k, true, font) + PILL_PAD_DP));
+                    r.pill.isEmpty() ? 0 : width(brief ? r.briefPill : r.pill, PILL_SP * k, true, font) + PILL_PAD_DP));
         }
         return left + right + LIQ_GAP_DP + liqWidth(rows, colLiq, k, font);
     }

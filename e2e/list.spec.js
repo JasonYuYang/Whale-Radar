@@ -140,6 +140,7 @@ test('the list down to 30th: totals, how many are on each side of each coin, and
   Object.assign(l.rows[7], { info: info({ top: { coin: 'VVV', long: true, value: 148e4, entry: 22.4289, hedgedPct: 0 } }), coins: { VVV: 148e4, ETH: -58e4 } });
   Object.assign(l.rows[8], { info: null, coins: { ETH: -2e6 } }); Object.assign(l.rows[9], { info: null, coins: null });
   Object.assign(l.rows[10], { info: info({ top: null, net: 0, gross: 0 }), side: SIDES[3], coins: { BTC: -9475885 } });     // traded since his details were read
+  Object.assign(l.rows[11], { side: SIDES[3], coins: {} });     // his biggest position was in another market
   await fake(page, { 'list.json': l, 'alerts.json': alerts() });
   await page.goto('/');
   await page.locator('#ranking > summary').click();
@@ -151,7 +152,8 @@ test('the list down to 30th: totals, how many are on each side of each coin, and
   await expect(all.nth(9)).toContainText('最大倉 做多 VVV $148萬（均價 22.43），也有做空 ETH $58萬');
   await expect(all.nth(10)).toContainText('最大倉 做空 ETH $200萬');
   await expect(all.nth(11)).toContainText('倉位沒讀到');
-  await expect(all.nth(12)).toContainText('最大倉 做空 BTC $948萬');
+  await expect(all.nth(12)).toContainText('12 檔幣最大倉 做空 BTC $948萬');
+  await expect(all.nth(13)).toContainText('12 檔幣沒有倉位，其他的沒讀到');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('all.png'), fullPage: true });
