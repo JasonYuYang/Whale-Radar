@@ -129,6 +129,19 @@ def all_rows():
         sh(f'input swipe {(x0 + x1) // 2} {y1 - 60} {(x0 + x1) // 2} {(y0 + y1) // 2} 900'); time.sleep(2)
     for _ in range(4): sh(f'input swipe {(x0 + x1) // 2} {y0 + 60} {(x0 + x1) // 2} {y1 - 60} 300'); time.sleep(.5)
     return out
+def curves():
+    """For every row on screen: is a red or green line drawn between its name and its value?"""
+    widget(); d = dump(); im = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout)).convert('RGB')
+    at = lambda i: [box(x) for x in d if x['resource-id'] == f'{PKG}:id/{i}']
+    lo = box(node('list')); out = []
+    for s in at('sub'):
+        v = [b for b in at('value') if abs(b[1] - s[1]) < 90]
+        y0, y1 = s[1] - 50, s[3]
+        if not v or y1 > lo[3] - 20: continue
+        x1 = min(b[0] for b in v + [p for p in at('pill') if abs(p[1] - s[1]) < 90])
+        px = im.crop((s[0] + (x1 - s[0]) // 2, y0, x1 - 6, y1))
+        out.append(sum(max(p) - min(p) > 90 for p in px.getdata()) > 40)
+    return out
 def marked(l): return {r['name']: f"名單 {r['days']} 天" if r.get('days') else '名單內' for r in l['rows'] if r['held']}
 def ten(l, got):
     want = [r['name'] for r in top(l)]; m = marked(l)
@@ -172,7 +185,12 @@ def switched():
     check('那一行照 alerts.json 的字', one(v, 'risk') == LINE, [s, v.get('risk'), LINE])
     shot('zh-light'); got = all_rows(); shot('zh-light-back')
     check('列前 10 名，順序跟 list.json 一樣，只有名單內 6 人寫著名單幾天', ten(FX[1], got), [got, TOP])
-    check('另外還有幾個倉位寫成「另 N 個」，沒有「+N」', bool(v.get('pill')) and all(re.fullmatch(r'做[多空] \S+( 另 \d+ 個)?', x) for x in v['pill']) and any('另' in x for x in v['pill']), v.get('pill'))
+    p = v.get('pill', []); check('另外還有幾個倉位：整排同一種寫法，「另 N 個」或放不下時的「+N」', bool(p) and any(all(re.fullmatch(r'做[多空] \S+' + m, x) for x in p) for m in (r'( 另 \d+ 個)?', r'( \+\d+)?')) and any(re.search(r'\d', x.split(' ', 2)[-1]) for x in p), p)
+    for _ in range(8):
+        seen = curves()
+        if seen and all(seen): break
+        time.sleep(8)
+    check('每一列都畫得出 7 天曲線', len(seen) >= 6 and all(seen), seen)
     check('名字下面是名次和方向，沒有分數', all(re.match(SUB, x) for x in v.get('sub', [''])), v.get('sub'))
     r = node('risk'); n = node('name'); print('NOTE risk bounds', r['bounds'], 'first name', n['bounds'], 'screen', W, H)
 
