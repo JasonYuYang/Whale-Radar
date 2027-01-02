@@ -35,7 +35,7 @@ final class Screen {
         /** 金額，或「空倉」「讀不到」。 */
         String value = "";
         Tone valueTone = Tone.SUB;
-        /** 色塊：「做多 BTC +2」；沒有倉位就是空字串。 */
+        /** 色塊：「做多 BTC 另 2 個」；沒有倉位就是空字串。 */
         String pill = "";
         Tone pillTone = Tone.UP;
         /** 離強平：百分比、「無」、「—」（空倉），讀不到就是空字串。 */
@@ -176,7 +176,7 @@ final class Screen {
                 boolean isLong = "L".equals(pos.optString("side"));
                 r.value = w.money(pos.optDouble("value"));
                 r.valueTone = Tone.INK;
-                r.pill = w.side(isLong) + " " + pos.optString("coin") + (n > 1 ? " +" + (n - 1) : "");
+                r.pill = w.side(isLong) + " " + pos.optString("coin") + w.more(n - 1);
                 r.pillTone = isLong ? Tone.UP : Tone.DOWN;
                 if (pos.has("liq")) {
                     double pct = pos.optDouble("liq");

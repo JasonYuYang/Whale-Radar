@@ -1,6 +1,8 @@
 // What a follower should know before copying an account, as words for the screen. Pure: no network, no numbers made here.
 // The same rules as the widget (android-widget Notes.java), so the page and the widget say the same thing about the same account.
 
+import { taipei } from './day.js';
+
 /** @typedef {import('./insights.js').Insight} Insight */
 
 export const CARRY_PCT = 10;      // open loss above this share of equity: he is holding a losing book
@@ -14,7 +16,7 @@ const pct = (v) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}%`;
 /** @param {number} v */
 const signed = (v) => `${v < 0 ? '−' : '+'}$${Math.abs(v) >= 1e6 ? `${(Math.abs(v) / 1e6).toFixed(1)}M` : `${Math.round(Math.abs(v) / 1e3)}K`}`;
 /** @param {number} t */
-const md = (t) => { const d = new Date(t); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+const md = (t) => { const d = taipei(t); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
 
 /**
  * The side an account is on after its longs, shorts and spot are set against each other. One definition for every screen.

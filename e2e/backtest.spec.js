@@ -22,6 +22,11 @@ test('healthy hourly data: says it is updated every hour and how many accounts c
   await expect(page.locator('#age')).toContainText('每小時更新。59/288 個帳戶資料足夠');
   await expect(page.locator('body')).not.toContainText(NO);
   await expect(page.locator('#rec')).toContainText('公開紀錄還沒開始');
+  // moments are Taiwan time and say so: the fixed data ends at 12:00 UTC
+  await expect(page.locator('#age')).toContainText('資料截至 2026-12-27 20:00（台灣時間）');
+  await expect(page.locator('#sumline')).toContainText('2026-12-27 20:00');
+  await expect(page.locator('#ah')).toHaveValue('20');
+  await expect(page.locator('#cards .ends').first()).toContainText(/最晚 \d\d\/\d\d \d\d:00（台灣時間）/);
 });
 
 for (const [name, body, why] of /** @type {[string, object | null, string][]} */ ([

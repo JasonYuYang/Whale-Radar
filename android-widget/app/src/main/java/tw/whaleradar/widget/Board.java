@@ -68,6 +68,8 @@ final class Board {
     final long at;
     /** 名單的資料時間；排名檔沒有，是 0。 */
     final long dataTime;
+    /** 淨變動多大才列出來（美元），名單檔寫的；排名檔沒有，是 0。 */
+    double changeUsd;
     /** 可評分的人數／全部人數，照檔案的寫法。 */
     final String pool, total;
     /** 最近一次有沒有讀到這個檔（只有名單記這件事；排名檔看日期）。 */
@@ -139,6 +141,7 @@ final class Board {
     static Board ofList(JSONObject list, boolean fresh) {
         Board b = new Board(Source.LIST, Screen.parseInstant(list.optString("at")), Screen.parseInstant(list.optString("dataTime")),
                 str(list, "pool"), str(list, "total"), fresh, null);
+        b.changeUsd = list.optDouble("changeUsd", 0);
         JSONArray rows = list.optJSONArray("rows");
         for (int i = 0; rows != null && i < rows.length(); i++) {
             JSONObject r = rows.optJSONObject(i);

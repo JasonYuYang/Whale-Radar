@@ -1,10 +1,11 @@
 // Refresh cycle: load data, re-rank once a day, record what changed.
 
-import { info, settle } from './api.js';
+import { info, post, settle } from './api.js';
 import {
   DAY, computeRisk, computeStats, describeTrades, holdingsElsewhere,
   parsePortfolio, parsePositions, parseTransfers, rankPool, rotate, sizesOf,
 } from './core.js';
+import { FILLS_LIMIT, changesFrom } from './day.js';
 import { FIXED, POOL_URL, parsePool } from './pool.js';
 
 const HOUR = 36e5;
@@ -38,6 +39,7 @@ export const KEY = 'whale-radar-v2';
  * @property {number} scoredAt when the scores on screen were computed
  * @property {number} tryingSince when the current ranking attempt began, 0 when settled
  * @property {boolean} provisional the board was built from an incomplete first load
+ * @property {Record<string, import('./day.js').Day>} days what my own accounts did in the last 24 hours; an account that could not be read is absent
  * @property {Event[]} events
  * @property {string[]} failed addresses whose positions did not load last time
  * @property {number} updatedAt
@@ -46,7 +48,7 @@ export const KEY = 'whale-radar-v2';
 
 /** @returns {State} */
 export function emptyState(pool = FIXED) {
-  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, scoredAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
+  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, days: {}, board: [], ranked: [], rankedAt: 0, scoredAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
 }
 
 /** @returns {State} */
@@ -80,7 +82,7 @@ export function withPool(s, change) {
   /** @template T @param {Record<string, T>} r */
   const keep = (r) => Object.fromEntries(Object.entries(r).filter(([a]) => has.has(a)));
   return {
-    ...next, pool, history: keep(s.history), snapshots: keep(s.snapshots), extras: keep(s.extras),
+    ...next, pool, history: keep(s.history), snapshots: keep(s.snapshots), extras: keep(s.extras), days: keep(s.days),
     board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0, tryingSince: 0,
   };
 }
@@ -161,6 +163,17 @@ export async function refresh(prev, now = Date.now(), watch = null) {
     if (spot.status === 'fulfilled' && subs.status === 'fulfilled') {
       s.extras[user] = { t: now, elsewhere: holdingsElsewhere(spot.value, subs.value) };
     }
+  });
+
+  // list.json says what the listed accounts did; for the ones I added nobody else does, so their trades are read here
+  const mine = watch ? s.added.map((a) => a.address).filter((a) => s.snapshots[a]?.t === now && now - (s.days[a]?.t ?? 0) >= RETRY) : [];
+  await settle(mine, async (user) => {
+    const parts = await Promise.all([
+      info({ type: 'userFillsByTime', user, startTime: now - DAY }),
+      post({ type: 'userTwapSliceFillsByTime', user, startTime: now - DAY }, 20, 20).then((l) => l.map((/** @type {any} */ x) => x.fill)),
+    ]);
+    const cut = parts.some((p) => p.length >= FILLS_LIMIT);
+    s.days[user] = { t: now, changes: cut ? [] : changesFrom(parts.flat(), s.snapshots[user].positions), cut };
   });
 
   const seen = new Set();

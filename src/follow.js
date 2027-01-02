@@ -1,4 +1,5 @@
 // The page for the ten people followed for 30 days. It only shows follow.json, written every hour by scripts/update-live.js.
+import { taipei } from './day.js';
 import { LIVE_URL } from './live.js';
 
 /**
@@ -18,7 +19,7 @@ export function parseFollow(x) {
 }
 
 const pct = (/** @type {number} */ v) => { const s = (v * 100).toFixed(1); return `${v > 0 && s !== '0.0' ? '+' : ''}${s === '-0.0' ? '0.0' : s}%`; };
-const when = (/** @type {string} */ t) => new Date(t).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const when = (/** @type {string} */ t) => { const d = taipei(Date.parse(t)); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${d.toISOString().slice(11, 16)}`; };
 
 /** The line under the title. @param {Follow} f @param {number} now */
 export function statusOf(f, now) {
@@ -28,7 +29,7 @@ export function statusOf(f, now) {
 }
 /** What the numbers say so far, next to what luck alone would give. @param {Follow} f @returns {[string, string]} */
 export function answerOf(f) {
-  if (!f.rows) return ['還沒開始', `${when(f.start)} 選出當時的前 10 名，之後 ${f.days} 天不換人。`];
+  if (!f.rows) return ['還沒開始', `台灣時間 ${when(f.start)} 選出當時的前 10 名，之後 ${f.days} 天不換人。`];
   if (f.above === null) return ['剛選好，還沒有結果', `固定追到 ${when(f.end)}。`];
   const n = f.rows.length, luck = `隨便挑 ${n} 人，大約也會有 ${Math.round(n / 2)} 人。`;
   return [`${n} 人裡有 ${f.above} 人比一般好`, f.hours >= f.days * 24 ? `${luck}一次 ${f.days} 天的結果，不能證明之後也會這樣。` : `${luck}還沒追完，先不要下結論。`];

@@ -16,7 +16,7 @@
     <string name="s1_name">示例甲</string>
     <string name="s1_sub">#1 · 偏多</string>
     <string name="s1_value">$420萬</string>
-    <string name="s1_pill">做多 BTC +2</string>
+    <string name="s1_pill">做多 BTC 另 2 個</string>
     <string name="s2_name">示例乙</string>
     <string name="s2_sub">#2 · 偏空</string>
     <string name="s2_value">$180萬</string>
@@ -28,7 +28,7 @@
     <string name="s4_name">示例丁</string>
     <string name="s4_sub">#4 · 偏多</string>
     <string name="s4_value">$96萬</string>
-    <string name="s4_pill">做多 SOL +1</string>
+    <string name="s4_pill">做多 SOL 另 1 個</string>
     <string name="s5_name">示例戊</string>
     <string name="s5_sub">#5 · 淨空</string>
     <string name="s5_value">$260萬</string>
@@ -38,7 +38,7 @@
     <string name="s6_value">$73萬</string>
     <string name="s6_pill">做多 HYPE</string>
     <string name="help_title">這是什麼、怎麼看</string>
-    <string name="help_what">這是一份測試中的名單，不是訊號，也不是投資建議。\n\n一條固定的規則每天 14:00 UTC 從 288 個 Hyperliquid 大帳戶裡選 6 個：看前 14 天「每天的報酬 ÷ 起伏」，原本在名單上的人掉出前 10 才換。小工具列出前 10 名，寫著「名單 N 天」的 6 人才在名單內，N 是照這條規則連續在名單上的天數。\n\n測試的是這條規則，不是這幾個人：名次變動很快，名單常常幾天就換人。目前沒有證據顯示這份名單能贏過隨機選人。\n\n為什麼 1.7 換了一批人：1.6 以前小工具是從約 30 個帳戶用四項評分排名，回測用的卻是另一套規則和另一份名單，兩邊沒有一個人重複。現在首頁、小工具和回測讀的是同一份名單。每小時的資料連續完整 48 小時之後小工具才會換過去；在那之前維持原本的排名和分數。\n\n限制：看不到他在別的交易所的部位，你看到的「做空」可能只是避險的一半。最上面那一行說的是已經發生的急跌，不是預測。</string>
+    <string name="help_what">這是一份測試中的名單，不是訊號，也不是投資建議。\n\n一條固定的規則每天 22:00（台灣時間） 從 288 個 Hyperliquid 大帳戶裡選 6 個：看前 14 天「每天的報酬 ÷ 起伏」，原本在名單上的人掉出前 10 才換。小工具列出前 10 名，寫著「名單 N 天」的 6 人才在名單內，N 是照這條規則連續在名單上的天數。\n\n測試的是這條規則，不是這幾個人：名次變動很快，名單常常幾天就換人。目前沒有證據顯示這份名單能贏過隨機選人。\n\n為什麼 1.7 換了一批人：1.6 以前小工具是從約 30 個帳戶用四項評分排名，回測用的卻是另一套規則和另一份名單，兩邊沒有一個人重複。現在首頁、小工具和回測讀的是同一份名單。每小時的資料連續完整 48 小時之後小工具才會換過去；在那之前維持原本的排名和分數。\n\n限制：看不到他在別的交易所的部位，你看到的「做空」可能只是避險的一半。最上面那一行說的是已經發生的急跌，不是預測。</string>
     <string name="help_legend_title">每個數字是什麼</string>
     <string name="help_use_title">一分鐘怎麼用</string>
     <string name="trader_open">在 Hyperliquid 上看這個帳戶</string>
@@ -82,6 +82,8 @@
     <string name="help_flags_intro">名字下面的橘色字是跟單前要知道的事，點那一行看完整說明。小工具最上面那一行是每小時的風險，點它看推理。</string>
     <string name="help_flags_note">沒有橘色字不代表安全，只代表這幾項沒查到。名單內 6 人每小時重讀；其餘的人在倉位有變或滿一天時重讀。</string>
     <string name="trader_know_when_list">這一段名單內 6 人每小時重讀；其餘的人在紀錄上的倉位有變或滿一天時重讀。下面的「目前持倉」才是即時的。</string>
+    <string name="trader_day">24 小時內做了什麼</string>
+    <string name="trader_day_note">算到 %1$s，只看 12 檔追蹤的幣，進出後的淨變動；都用現在的價格算，單純漲跌不算變動。</string>
     <string name="trader_habits">他怎麼交易</string>
     <string name="trader_habits_none">他現在不在名單上。</string>
     <string name="trader_habits_note">這些是習慣，不是成績。測試期間前後兩半，習慣大致延續（相關 0.53 至 0.72），獲利則沒有（−0.20）。槓桿超過 3 倍一律寫 3 倍以上。</string>
@@ -105,20 +107,20 @@
     <string name="alerts_none">目前沒有說明。</string>
     <string name="alerts_act">動作</string>
     <string name="alerts_why">理由</string>
-    <string name="alerts_facts">事實</string>
+    <string name="alerts_facts">事實（台灣時間）</string>
     <string name="alerts_more">另有 %1$d 個帳戶</string>
     <string name="alerts_steps">推理步驟</string>
     <string name="alerts_pass">通過門檻：</string>
     <string name="alerts_fail">沒通過門檻：</string>
     <string name="alerts_against">反對證據</string>
     <string name="alerts_drop">作廢條件</string>
-    <string name="alerts_until">%1$s，或過了 %2$s</string>
+    <string name="alerts_until">%1$s，或過了 %2$s（台灣時間）</string>
     <string name="alerts_time">資料時間</string>
     <string-array name="help_legend">
         <item>帳戶|地址的開頭。點那一行看他的持倉和成交。</item>
         <item>名次和方向|他在固定規則下的名次，和所有市場的多空、現貨相抵後的淨方向。「淨多／淨空」表示畫面上那筆倉位的方向和淨方向相反。沒有總分。切換之前這裡是原本的名次和分數。</item>
         <item>近 7 天盈虧|綠色是這 7 天賺，紅色是賠；灰色表示資料是舊的。</item>
-        <item>最大倉位|他在主市場最大那筆倉位的金額、方向和幣種。不是本金。「+1」表示另外還有 1 筆，可能是反方向的。</item>
+        <item>最大倉位|他在主市場最大那筆倉位的金額、方向和幣種。不是本金。「另 1 個」表示另外還有 1 個倉位，可能是反方向的。</item>
         <item>離強平|價格再不利多少，他最危險的那筆倉位會被強制平倉。低於 10% 變紅。這是他的數字：你用更高的槓桿跟，會比他早很多被強平。</item>
         <item>橘色警示|跟單前要知道的事，最多顯示兩個。下面有每一個的意思。</item>
     </string-array>
