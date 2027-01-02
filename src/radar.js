@@ -168,6 +168,7 @@ export async function refresh(prev, now = Date.now(), watch = null) {
   });
 
   // list.json says what the listed accounts did; for the ones I added nobody else does, so their trades are read here
+  s.days = Object.fromEntries(Object.entries(s.days).filter(([, d]) => d.t <= now));     // read while the clock was ahead: unknown age
   const rested = Object.values(s.days).every((d) => now - d.t >= MINE_EVERY);
   const mine = watch && rested ? s.added.map((a) => a.address).filter((a) => s.snapshots[a]?.t === now && now - (s.days[a]?.t ?? 0) >= RETRY)
     .sort((a, b) => (s.days[a]?.t ?? 0) - (s.days[b]?.t ?? 0)).slice(0, MINE_AT_ONCE) : [];

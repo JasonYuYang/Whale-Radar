@@ -155,5 +155,6 @@ test('my own accounts are read a few at a time, oldest first, and one that fails
     s = await refresh(s, t + 6e4, list); assert.deepEqual(asked.splice(0).sort(), ['3', '4']);
     s = await refresh(s, t + 12e4, list); assert.deepEqual(asked.splice(0), []);
     s = await refresh(s, t + 6e5, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']);
+    s = await refresh(s, t - 864e5, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']); assert.equal(s.days[mine[3]], undefined);     // the clock was a day ahead and is set back
   } finally { globalThis.fetch = real; }
 });
