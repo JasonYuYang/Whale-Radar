@@ -151,6 +151,7 @@ test('my own accounts are read a few at a time, oldest first, and one that fails
   try {
     let s = { ...emptyState([]), added: mine.map((address) => ({ address, name: 'x' })) }; const t = 1e12;
     s = await refresh(s, t, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']); assert.equal(s.days[mine[0]].changes, null); assert.deepEqual(s.days[mine[1]].changes, []);
+    s = await refresh(s, t + 1e4, list); assert.deepEqual(asked.splice(0), []);     // refreshed again at once: the minute's requests are spent
     s = await refresh(s, t + 6e4, list); assert.deepEqual(asked.splice(0).sort(), ['3', '4']);
     s = await refresh(s, t + 12e4, list); assert.deepEqual(asked.splice(0), []);
     s = await refresh(s, t + 6e5, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']);
