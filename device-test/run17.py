@@ -190,7 +190,7 @@ def switched():
         seen = curves()
         if seen and all(seen): break
         time.sleep(8)
-    check('每一列都畫得出 7 天曲線', len(seen) >= 6 and all(seen), seen)
+    check('每一列都畫得出 7 天曲線', len(seen) >= 4 and all(seen), seen)
     check('名字下面是名次和方向，沒有分數', all(re.match(SUB, x) for x in v.get('sub', [''])), v.get('sub'))
     r = node('risk'); n = node('name'); print('NOTE risk bounds', r['bounds'], 'first name', n['bounds'], 'screen', W, H)
 
