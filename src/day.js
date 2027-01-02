@@ -2,7 +2,7 @@
 // Its own file, so a cached copy of an older module can never be missing something the page needs.
 
 /** @typedef {{coin:string, was:number, now:number}} Change   dollars at the current price, long above zero; a move in the price alone is no change */
-/** @typedef {{t:number, changes:Change[], cut:boolean}} Day   cut: too many trades to know where the 24 hours began, so nothing is said about them */
+/** @typedef {{t:number, changes:Change[]|null, cut:boolean}} Day   cut: too many trades to know where the 24 hours began, so nothing is said about them; changes null: the read failed */
 
 export const CHANGE_USD = 250_000;     // the same size as `eventUsd` in backtest/engine.js; a test holds them together
 export const DUST_USD = 10_000;        // for counting sides only: a few hundred dollars left over is not a side; the page says so

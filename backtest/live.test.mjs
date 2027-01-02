@@ -242,13 +242,16 @@ console.log('newest hour without its closing price: held back, not guessed');
 console.log('cards: one line per account, round trips folded, unread is not closed');
 // most accounts reducing while the money and the votes go the other way: the title says the votes and the largest move, not only 「減倉」
 { const px = d.price.map(p => p[T]), rows = [...Mx.base].slice(0, 3), usd = x => x * 1e6 / px[1], HRS = 30, at = T + HRS, when = S.when(M, at), names = rows.map(r => d.accounts[r].slice(0, 6));
-  const card = plan => { const hand = Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px, fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
-    d.accounts.forEach((_, r) => { const z = rows.indexOf(r); if (z < 0) x.miss.push(r); else x.pos[r] = d.coins.map((_, k) => k === 1 ? usd(plan[z][i < 20 ? 0 : 1]) : 0); }); return x; }); const Mh = E.extend(M, hand); return [S.advise(Mh, at).cards.find(c => c.coin === 'ETH'), Mh]; };
+  const card = (plan, lostAt = Infinity) => { const hand = Array.from({ length: HRS + 1 }, (_, q) => { const i = q - 1, x = { h: base + i, px, fd: d.coins.map(() => 0), pos: {}, eq: {}, miss: [] }; if (i < 0) x.seam = true;
+    d.accounts.forEach((_, r) => { const z = rows.indexOf(r); if (z < 0 || (z === 0 && i >= lostAt)) x.miss.push(r); else x.pos[r] = d.coins.map((_, k) => k === 1 ? usd(plan[z][i < 20 ? 0 : 1]) : 0); }); return x; }); const Mh = E.extend(M, hand); return [S.advise(Mh, at).cards.find(c => c.coin === 'ETH'), Mh]; };
   const [mixed, Mh] = card([[1.38, 8.27], [5, 2], [-4, -1]]);
   assert.equal(mixed.why, `24 小時淨變動較大的 3 個大戶，2 個偏多、1 個偏空，意見不一。金額最大的是 ${names[0]}：多單由 138 萬美元加到 827 萬美元。其中 1 個減多單、1 個減空單，可能是看法改變，也可能只是停利或調整資金`);
   assert.equal(mixed.level, 'review'); assert.equal(mixed.code, 'cut'); assert.equal(mixed.trade, false);
   const [same] = card([[8, 0], [5, 2], [0, 0]]);
   assert.equal(same.why, `24 小時淨變動較大的 2 個大戶，動作都偏空。金額最大的是 ${names[0]}：平掉 800 萬美元的多單。其中 2 個減多單，可能是看法改變，也可能只是停利或調整資金`); assert.equal(same.code, 'cut-long');
+  const [single] = card([[8, 0], [0, 0], [0, 0]]); assert.equal(single.why, `24 小時淨變動較大的只有 1 個大戶，動作偏空。${names[0]}：平掉 800 萬美元的多單。可能是看法改變，也可能只是停利或調整資金`);
+  // the largest move belongs to an account that cannot be read any more: the title keeps saying so, like the line below it
+  const [lost] = card([[8, 0], [5, 2], [0, 0]], 24); assert(/平掉 800 萬美元的多單（這是 .* 最後讀到的倉位，之後讀不到，不代表已平倉）。/.test(lost.why), lost.why);
   // the file says which zone its card times are in: files from before this release are UTC and do not
   assert.equal(good.cardTimes, 'Asia/Taipei');
   // every time on a card is Taiwan time: eight hours after the UTC hour it stands for

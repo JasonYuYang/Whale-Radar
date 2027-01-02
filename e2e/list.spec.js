@@ -139,26 +139,28 @@ test('the list down to 30th: totals, how many are on each side of each coin, and
   const l = list(true); l.rows.forEach((/** @type {any} */ r) => { r.coins = {}; });
   Object.assign(l.rows[7], { info: info({ top: { coin: 'VVV', long: true, value: 148e4, entry: 22.4289, hedgedPct: 0 } }), coins: { VVV: 148e4, ETH: -58e4 } });
   Object.assign(l.rows[8], { info: null, coins: { ETH: -2e6 } }); Object.assign(l.rows[9], { info: null, coins: null });
+  Object.assign(l.rows[10], { info: info({ top: null, net: 0, gross: 0 }), side: SIDES[3], coins: { BTC: -9475885 } });     // traded since his details were read
   await fake(page, { 'list.json': l, 'alerts.json': alerts() });
   await page.goto('/');
   await page.locator('#ranking > summary').click();
   const all = page.locator('#all > li'), n = l.rows.length;
   await expect(all.nth(0)).toContainText(`合計 ${n} 人：偏多`);
   await expect(all.nth(1)).toContainText(`${n - 1} 人讀得到、1 人讀不到`);
-  await expect(all.nth(1).locator('tbody tr').nth(0)).toHaveText('ETH02 人 $258萬');
-  await expect(all.nth(1).locator('tbody tr').nth(1)).toHaveText('VVV1 人 $148萬0');
+  await expect(all.nth(1).locator('tbody tr').nth(1)).toHaveText('ETH02 人 $258萬');
+  await expect(all.nth(1).locator('tbody tr').nth(2)).toHaveText('VVV1 人 $148萬0');
   await expect(all.nth(9)).toContainText('最大倉 做多 VVV $148萬（均價 22.43），也有做空 ETH $58萬');
   await expect(all.nth(10)).toContainText('最大倉 做空 ETH $200萬');
   await expect(all.nth(11)).toContainText('倉位沒讀到');
+  await expect(all.nth(12)).toContainText('最大倉 做空 BTC $948萬');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('all.png'), fullPage: true });
 });
 
-test('times are Taiwan time even when the phone is set to another zone', async ({ browser }) => {
+test('times are Taiwan time even when the phone is set to another zone', async ({ browser, baseURL }) => {
   const page = await (await browser.newContext({ timezoneId: 'America/New_York', locale: 'zh-TW', serviceWorkers: 'block' })).newPage();
   await fake(page, { 'list.json': { ...list(true), at: '2026-12-31T14:00Z' }, 'alerts.json': alerts() });
-  await page.goto('http://127.0.0.1:4173/');
+  await page.goto(String(baseURL));
   await expect(page.locator('#board-note')).toContainText('12/31 22:00 由固定規則選出');
   await page.close();
 });

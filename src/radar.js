@@ -11,6 +11,7 @@ import { FIXED, POOL_URL, parsePool } from './pool.js';
 const HOUR = 36e5;
 const FRESH = 3 * HOUR;
 const RETRY = 10 * 60_000;
+const MINE_AT_ONCE = 2;     // a busy account costs a fifth of a minute's requests: more at once would hold up the six on screen
 const POOL_EVERY = 12 * HOUR;
 export const KEY = 'whale-radar-v2';
 
@@ -39,7 +40,7 @@ export const KEY = 'whale-radar-v2';
  * @property {number} scoredAt when the scores on screen were computed
  * @property {number} tryingSince when the current ranking attempt began, 0 when settled
  * @property {boolean} provisional the board was built from an incomplete first load
- * @property {Record<string, import('./day.js').Day>} days what my own accounts did in the last 24 hours; an account that could not be read is absent
+ * @property {Record<string, import('./day.js').Day>} days what my own accounts did in the last 24 hours; one that had no turn yet is absent
  * @property {Event[]} events
  * @property {string[]} failed addresses whose positions did not load last time
  * @property {number} updatedAt
@@ -166,8 +167,10 @@ export async function refresh(prev, now = Date.now(), watch = null) {
   });
 
   // list.json says what the listed accounts did; for the ones I added nobody else does, so their trades are read here
-  const mine = watch ? s.added.map((a) => a.address).filter((a) => s.snapshots[a]?.t === now && now - (s.days[a]?.t ?? 0) >= RETRY) : [];
+  const mine = watch ? s.added.map((a) => a.address).filter((a) => s.snapshots[a]?.t === now && now - (s.days[a]?.t ?? 0) >= RETRY)
+    .sort((a, b) => (s.days[a]?.t ?? 0) - (s.days[b]?.t ?? 0)).slice(0, MINE_AT_ONCE) : [];
   await settle(mine, async (user) => {
+    s.days[user] = { t: now, changes: null, cut: false };     // a failed read waits its turn again
     const parts = await Promise.all([
       info({ type: 'userFillsByTime', user, startTime: now - DAY }),
       post({ type: 'userTwapSliceFillsByTime', user, startTime: now - DAY }, 20, 20).then((l) => l.map((/** @type {any} */ x) => x.fill)),
