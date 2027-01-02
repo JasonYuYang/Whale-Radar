@@ -133,7 +133,7 @@ def marked(l): return {r['name']: f"名單 {r['days']} 天" if r.get('days') els
 def ten(l, got):
     want = [r['name'] for r in top(l)]; m = marked(l)
     return list(got) == want and all(got[n].endswith(m[n]) if n in m else '名單' not in got[n] for n in want) and all(re.match(SUB, x) for x in got.values())
-PARTS = ['動作', '理由', '事實', '推理步驟', '反對證據', '作廢條件', '資料時間']
+PARTS = ['動作', '理由', '事實（台灣時間）', '推理步驟', '反對證據', '作廢條件', '資料時間']
 
 def texts(): return [n['text'] for n in dump() if n['text'] and n['package'] == PKG]
 def node(rid):
@@ -172,6 +172,7 @@ def switched():
     check('那一行照 alerts.json 的字', one(v, 'risk') == LINE, [s, v.get('risk'), LINE])
     shot('zh-light'); got = all_rows(); shot('zh-light-back')
     check('列前 10 名，順序跟 list.json 一樣，只有名單內 6 人寫著名單幾天', ten(FX[1], got), [got, TOP])
+    check('另外還有幾個倉位寫成「另 N 個」，沒有「+N」', bool(v.get('pill')) and all(re.fullmatch(r'做[多空] \S+( 另 \d+ 個)?', x) for x in v['pill']) and any('另' in x for x in v['pill']), v.get('pill'))
     check('名字下面是名次和方向，沒有分數', all(re.match(SUB, x) for x in v.get('sub', [''])), v.get('sub'))
     r = node('risk'); n = node('name'); print('NOTE risk bounds', r['bounds'], 'first name', n['bounds'], 'screen', W, H)
 
@@ -190,6 +191,7 @@ def trader():
     widget(); tap(node('name')); time.sleep(4)
     t = page_all('trader'); j = '\n'.join(t)
     check('個人明細是「他怎麼交易」，沒有評分', '他怎麼交易' in t and '評分明細' not in j and '評分依據' not in j and not re.search(r'\d 分', j), [x for x in t if '分' in x][:5])
+    check('個人明細：24 小時內做了什麼，照名單檔寫', '24 小時內做了什麼' in t and '· 平掉 ETH 多單 $373萬' in t and '· 新開 BTC 多單 $467萬' in t, [x for x in t if '平掉' in x or '新開' in x or '24 小時' in x])
     check('明細頁寫最近每天的名次', any('最近 3 天的名次：3 → 2 → 1' in x for x in t), [x for x in t if '名次' in x])
     check('五項習慣都在', all(any(x.startswith('· ' + k) for x in t) for k in ('槓桿', '方向', '換手', '持倉時間', '集中度')), [x for x in t if x.startswith('· ')][:8])
     sh('input keyevent HOME')
@@ -283,11 +285,17 @@ def dots():
     check('說明頁的編號圓點：完全在畫面內的都是正圓', not real, {'dots seen': seen, 'not square, inside': real[:6], 'not square, at the edge': [b for b in bad if b[4] != 'inside'][:6]})
     sh('input keyevent HOME')
 
+heads_any = lambda v: len(v.get('name', [])) >= 4
 def release():
     """The APK in the repository, against the real live-data branch."""
     import urllib.request
-    adb('uninstall', PKG); adb('install', 'android-widget/whale-radar-widget.apk', check=True)
+    adb('uninstall', PKG); adb('install', 'device-test/v1.7.2.apk', check=True)
     add(('加入大尺寸', 'add large widget'), 6)
+    v, s = wait(lambda v: one(v, 'risk') and fresh(v), 150)
+    adb('install', '-r', 'android-widget/whale-radar-widget.apk', check=True); time.sleep(8)
+    code = re.search(r'versionName=(\S+)', sh(f'dumpsys package {PKG}')); v = widget()
+    check('1.7.2 直接蓋成 1.7.3：小工具還在，名單沒有消失', s is not None and code and code[1] == '1.7.3' and heads_any(v), [s, code and code[1], brief(v)])
+    press(v)
     v, s = wait(lambda v: one(v, 'risk') and fresh(v), 150)
     a = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/alerts.json'))
     l = json.load(urllib.request.urlopen('https://raw.githubusercontent.com/JasonYuYang/Whale-Radar/live-data/list.json'))
