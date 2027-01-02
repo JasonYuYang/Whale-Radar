@@ -7,7 +7,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto';
 import { post, settle } from '../src/api.js';
 import { duplicates, insightOf } from '../src/insights.js'; import { sideOf } from '../src/notes.js'; import { sizesOf } from '../src/core.js'; import { gather } from './update-ranking.js';
-import * as E from '../backtest/engine.js'; import * as S from '../backtest/suggest.js'; import * as L from '../backtest/live.js';
+import * as E from '../backtest/engine.js'; import * as S from '../backtest/suggest.js'; import * as L from '../backtest/live.js'; import { followNow } from '../backtest/follow.js';
 
 const arg = (name, fallback = null) => { const i = process.argv.indexOf('--' + name); return i < 0 ? fallback : process.argv[i + 1] ?? true; };
 const root = new URL('../backtest/', import.meta.url).pathname, out = arg('out'), official = process.argv.includes('--official');
@@ -19,6 +19,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function retry(fn) { let err; for (const wait of [0, 2e3, 6e3, 15e3, 30e3]) { if (wait) await sleep(wait); try { return await fn(); } catch (e) { err = e; } } throw err; }
 const api = {
   fills: (user, startTime, endTime) => retry(() => post({ type: 'userFillsByTime', user, startTime, endTime }, 20)),
+  twaps: (user, startTime, endTime) => retry(() => post({ type: 'userTwapSliceFillsByTime', user, startTime, endTime }, 20, 20)).then(l => l.map(x => x.fill)),
   state: user => retry(() => post({ type: 'clearinghouseState', user }, 2)),
   portfolio: user => retry(() => post({ type: 'portfolio', user }, 20)),
   candles: (coin, startTime, endTime) => retry(() => post({ type: 'candleSnapshot', req: { coin, interval: '1h', startTime, endTime } }, 20, 60)),
@@ -61,7 +62,7 @@ for (const x of checked) console.log('VERIFY', JSON.stringify(x));
 const hours = state.files.flatMap(f => read(path.join(out, f)).hours), M = E.extend(fixed, hours);
 if (M.T !== state.last - data.h0 + 1) throw Error(`day files reach hour ${data.h0 + M.T - 1} but state.json says ${state.last}`);
 const list = L.listNow(M, E, rule), lastHour = hours.at(-1);
-state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.accounts.length, unread: lastHour.miss.length, noEquity: state.eq.filter(e => e === null).length,
+state.health = { last: state.last, lastEnd: L.iso(state.last + 1), total: data.accounts.length, unread: L.unread(state, lastHour.miss), noEquity: state.eq.filter(e => e === null).length,
   scorable: list.pool, missing: state.missing.filter(h => h > state.last - 14 * 24).map(L.iso), failed: total.failed, capped: total.capped, lost: total.lost, off: total.off, drift: total.drift, verify: { checked: checked.length, matched: checked.filter(x => x.match).length }, checkedAt: new Date(clock()).toISOString() };
 const st = L.status(state.health, rule, clock()); state.health.status = st.ok ? 'ok' : 'incomplete'; state.health.why = st.why;
 // The homepage and the widget switch to this list once the data has been complete for 48 hours in a row on main. The switch is made once.
@@ -73,6 +74,7 @@ if (!state.switched && state.record.official !== null && okHours >= SWITCH_AFTER
 // The others are re-read when the holdings on record have changed since their details were read, and once a day otherwise.
 // A failed read keeps what was known, with its time; a side that the record has since moved away from is not given.
 let names = new Map(); try { names = new Map(read(path.join(root, '../pool.json'), { accounts: [] }).accounts.map(a => [a.address, a.name])); } catch (e) { console.error('pool.json could not be used for names:', e.message); }
+const nameOf = a => names.get(a) ?? `${a.slice(0, 6)}…${a.slice(-4)}`;
 const cache = state.info ||= {};
 const posOf = a => state.pos[data.accounts.indexOf(a)] ?? null;
 const same = (p, q) => !!p && !!q && p.length === q.length && p.every((v, k) => Math.abs(v - q[k]) <= 1e-9 + 0.01 * Math.max(Math.abs(v), Math.abs(q[k])));
@@ -90,17 +92,27 @@ for (const a of Object.keys(cache)) if (!list.rows.some(x => x.a === a)) delete 
 const usable = x => cache[x.a] && clock() - cache[x.a].t < (x.held ? 6 : 48) * L.HOUR;
 const dup = duplicates(list.rows.filter(usable).sort((a, b) => a.place - b.place).map(x => ({ rank: x.place, sizes: cache[x.a].sizes })));
 const { run, ...listFile } = list;
-const EQUITY_MAX_AGE = 48 * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
-listFile.rows = list.rows.map(x => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null } : null;
+const EQUITY_MAX_AGE = L.EQUITY_HOURS * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
+listFile.rows = list.rows.map(({ places, ...x }) => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null, ranks: places } : null;
   const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
-  return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: names.get(x.a) ?? `${x.a.slice(0, 6)}…${x.a.slice(-4)}`, side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
+  return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: nameOf(x.a), side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
 write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
 const alertsFile = L.alertsNow(M, S, rule, state.health, clock());
 // The last line made from complete data. If it was a warning, screens keep showing it, with its time, while the data is incomplete.
 if (alertsFile.status === 'ok') state.lastRisk = alertsFile.line.code === 'risk' ? { at: alertsFile.dataTime, coins: alertsFile.line.coins } : null;
 write(path.join(out, 'alerts.json'), { ...alertsFile, lastRisk: state.lastRisk ?? null, health: state.health });
 
-// 3. the public record: one file a day, written once
+// 3. ten people followed for 30 days without a change (backtest/follow.js). The start is the first selection hour that has not been read
+// yet when this first runs on main, so nobody is chosen with a result in hand. Start and people are then kept in state.json and never set again.
+if (!state.follow && (arg('follow-from') || (official && !more && st.ok))) state.follow = { start: arg('follow-from') ? +arg('follow-from') : L.recordStart(rule, data.h0, state.last + 1), group: null };
+if (state.follow) {
+  let f = followNow(M, E, rule, state.follow);
+  while (!f.rows && M.T >= state.follow.start) { state.follow.start += 24; f = followNow(M, E, rule, state.follow); }      // nobody could be fixed: the next selection hour
+  state.follow.group ??= f.rows && f.rows.map(x => x.a);
+  write(path.join(out, 'follow.json'), { ...f, rows: f.rows && f.rows.map(x => ({ ...x, name: nameOf(x.a) })) });
+}
+
+// 4. the public record: one file a day, written once
 const rec = state.record, written = [];
 if (rec.start === null && arg('record-from')) { rec.start = +arg('record-from'); rec.test = true; }        // test runs only
 if (rec.official === null && official && !more && st.ok) rec.official = state.last + 1;      // hours read before this are marked "back"

@@ -20,7 +20,6 @@ import android.view.View;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -42,7 +41,7 @@ final class Render {
         int[] medium = m.getAppWidgetIds(new ComponentName(c, MediumWidget.class));
         int[] large = m.getAppWidgetIds(new ComponentName(c, LargeWidget.class));
         if (medium.length == 0 && large.length == 0) return;
-        JSONObject state = store.load();
+        Store.View state = store.view();
         boolean busy = store.busy();
         long now = App.CLOCK.now();
         for (int id : medium) m.updateAppWidget(id, sized(c, m.getAppWidgetOptions(id), state, busy, 3, now));
@@ -51,7 +50,7 @@ final class Render {
     }
 
     /** 依小工具實際大小排版；Android 12 以上直式、橫式各給一份。 */
-    private static RemoteViews sized(Context c, Bundle o, JSONObject s, boolean busy, int rows, long now) {
+    private static RemoteViews sized(Context c, Bundle o, Store.View s, boolean busy, int rows, long now) {
         if (Build.VERSION.SDK_INT >= 31) {
             ArrayList<SizeF> sizes = o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
@@ -67,7 +66,7 @@ final class Render {
     }
 
     /** @param wDp,hDp 小工具大小（dp）；不知道就傳 0，用預設排版 */
-    static RemoteViews build(Context c, JSONObject s, boolean busy, int maxRows, long now, float wDp, float hDp) {
+    static RemoteViews build(Context c, Store.View s, boolean busy, int maxRows, long now, float wDp, float hDp) {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, R.layout.widget);
         // 用語跟著實際載入的字串資源走，欄名和內文才不會一中一英
@@ -104,8 +103,12 @@ final class Render {
         rv.setViewVisibility(R.id.rows, scroll && !rows.isEmpty() ? View.GONE : View.VISIBLE);
         rv.setViewVisibility(R.id.list, scroll && !rows.isEmpty() ? View.VISIBLE : View.GONE);
         // 同一個畫面會被重複套用：前一次（沒資料時）藏起來的欄名，這次要明確叫回來
-        rv.setTextViewText(R.id.consensus, screen.consensus);
-        rv.setViewVisibility(R.id.consensus, scroll && !rows.isEmpty() && !screen.consensus.isEmpty() ? View.VISIBLE : View.GONE);
+        // 最上面那一行風險：字來自 alerts.json。固定高度的版面（Android 8–11）沒有多一行的空間，改從說明頁進入
+        rv.setTextViewText(R.id.risk, screen.risk);
+        rv.setViewVisibility(R.id.risk, scroll && !screen.risk.isEmpty() ? View.VISIBLE : View.GONE);
+        color(c, rv, R.id.risk, "setTextColor", screen.riskWarn ? R.color.warn : R.color.sub);
+        rv.setOnClickPendingIntent(R.id.risk, PendingIntent.getActivity(c, 2,
+                new Intent(c, AlertsActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         rv.setViewVisibility(R.id.col_position, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         rv.setViewVisibility(R.id.col_liq, rows.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         if (rows.isEmpty()) {
@@ -140,7 +143,7 @@ final class Render {
         if (merged) {
             for (Screen.Row r : rows) {
                 if (r.stale.isEmpty()) continue;
-                r.sub = words.scoreAndStale(r.score, r.stale);
+                r.sub = r.brief + " · " + r.stale;
                 r.stale = "";
                 r.subStale = true;
             }

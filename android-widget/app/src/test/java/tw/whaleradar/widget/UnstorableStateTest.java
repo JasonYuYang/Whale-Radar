@@ -29,7 +29,7 @@ public class UnstorableStateTest {
         });
         assertNull("前提：這份排名的 toString() 是 null", poisoned.toString());
 
-        boolean written = w.store.commit(new Store.Run(), w.store.nextSeq(), poisoned, new ArrayList<>(), 0);
+        boolean written = w.store.commit(new Store.Run(), w.store.nextSeq(), null, poisoned, new ArrayList<>(), 0);
         assertFalse(written);
         assertEquals("已存的資料要原封不動", before, w.kv.get("state"));
         assertEquals("10:00 讀到", w.screen().read);
