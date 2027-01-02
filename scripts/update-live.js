@@ -95,8 +95,8 @@ const { run, ...listFile } = list;
 const EQUITY_MAX_AGE = L.EQUITY_HOURS * L.HOUR;     // leverage is holdings over equity: with equity older than this it is not this hour's number
 listFile.rows = list.rows.map(({ places, ...x }) => { const c = usable(x) ? cache[x.a] : null, r = data.accounts.indexOf(x.a), info = c ? { ...c.v, sameAs: dup.get(x.place) ?? null, ranks: places } : null;
   const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
-  return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: nameOf(x.a), side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
-write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
+  return { ...x, lev, ...L.bookOf(M, r, E.DEFAULTS.eventUsd), ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: nameOf(x.a), side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
+write(path.join(out, 'list.json'), { v: 2, ...listFile, changeUsd: E.DEFAULTS.eventUsd, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
 const alertsFile = L.alertsNow(M, S, rule, state.health, clock());
 // The last line made from complete data. If it was a warning, screens keep showing it, with its time, while the data is incomplete.
 if (alertsFile.status === 'ok') state.lastRisk = alertsFile.line.code === 'risk' ? { at: alertsFile.dataTime, coins: alertsFile.line.coins } : null;

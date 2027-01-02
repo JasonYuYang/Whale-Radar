@@ -1,15 +1,18 @@
 // Refresh cycle: load data, re-rank once a day, record what changed.
 
-import { info, settle } from './api.js';
+import { info, post, settle } from './api.js';
 import {
   DAY, computeRisk, computeStats, describeTrades, holdingsElsewhere,
   parsePortfolio, parsePositions, parseTransfers, rankPool, rotate, sizesOf,
 } from './core.js';
+import { FILLS_LIMIT, changesFrom } from './day.js';
 import { FIXED, POOL_URL, parsePool } from './pool.js';
 
 const HOUR = 36e5;
 const FRESH = 3 * HOUR;
 const RETRY = 10 * 60_000;
+const MINE_EVERY = 55_000;  // and only once a minute, however often the page is refreshed
+const MINE_AT_ONCE = 2;     // a busy account costs a fifth of a minute's requests: more at once would hold up the six on screen
 const POOL_EVERY = 12 * HOUR;
 export const KEY = 'whale-radar-v2';
 
@@ -38,6 +41,7 @@ export const KEY = 'whale-radar-v2';
  * @property {number} scoredAt when the scores on screen were computed
  * @property {number} tryingSince when the current ranking attempt began, 0 when settled
  * @property {boolean} provisional the board was built from an incomplete first load
+ * @property {Record<string, import('./day.js').Day>} days what my own accounts did in the last 24 hours; one that had no turn yet is absent
  * @property {Event[]} events
  * @property {string[]} failed addresses whose positions did not load last time
  * @property {number} updatedAt
@@ -46,7 +50,7 @@ export const KEY = 'whale-radar-v2';
 
 /** @returns {State} */
 export function emptyState(pool = FIXED) {
-  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, board: [], ranked: [], rankedAt: 0, scoredAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
+  return { pool, list: { updatedAt: '', accounts: pool }, listAt: 0, added: [], removed: [], history: {}, snapshots: {}, extras: {}, days: {}, board: [], ranked: [], rankedAt: 0, scoredAt: 0, tryingSince: 0, provisional: false, events: [], failed: [], updatedAt: 0 };
 }
 
 /** @returns {State} */
@@ -80,7 +84,7 @@ export function withPool(s, change) {
   /** @template T @param {Record<string, T>} r */
   const keep = (r) => Object.fromEntries(Object.entries(r).filter(([a]) => has.has(a)));
   return {
-    ...next, pool, history: keep(s.history), snapshots: keep(s.snapshots), extras: keep(s.extras),
+    ...next, pool, history: keep(s.history), snapshots: keep(s.snapshots), extras: keep(s.extras), days: keep(s.days),
     board: s.board.filter((a) => has.has(a)), ranked: s.ranked.filter((r) => has.has(r.address)), rankedAt: 0, tryingSince: 0,
   };
 }
@@ -161,6 +165,21 @@ export async function refresh(prev, now = Date.now(), watch = null) {
     if (spot.status === 'fulfilled' && subs.status === 'fulfilled') {
       s.extras[user] = { t: now, elsewhere: holdingsElsewhere(spot.value, subs.value) };
     }
+  });
+
+  // list.json says what the listed accounts did; for the ones I added nobody else does, so their trades are read here
+  s.days = Object.fromEntries(Object.entries(s.days).filter(([, d]) => d.t <= now));     // read while the clock was ahead: unknown age
+  const rested = Object.values(s.days).every((d) => now - d.t >= MINE_EVERY);
+  const mine = watch && rested ? s.added.map((a) => a.address).filter((a) => s.snapshots[a]?.t === now && now - (s.days[a]?.t ?? 0) >= RETRY)
+    .sort((a, b) => (s.days[a]?.t ?? 0) - (s.days[b]?.t ?? 0)).slice(0, MINE_AT_ONCE) : [];
+  await settle(mine, async (user) => {
+    s.days[user] = { t: now, changes: null, cut: false };     // a failed read waits its turn again
+    const parts = await Promise.all([
+      info({ type: 'userFillsByTime', user, startTime: now - DAY }),
+      post({ type: 'userTwapSliceFillsByTime', user, startTime: now - DAY }, 20, 20).then((l) => l.map((/** @type {any} */ x) => x.fill)),
+    ]);
+    const cut = parts.some((p) => p.length >= FILLS_LIMIT);
+    s.days[user] = { t: now, changes: cut ? [] : changesFrom(parts.flat(), s.snapshots[user].positions), cut };
   });
 
   const seen = new Set();

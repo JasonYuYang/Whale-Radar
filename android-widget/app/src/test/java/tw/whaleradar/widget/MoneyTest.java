@@ -38,6 +38,6 @@ public class MoneyTest {
                 Fakes.position("HYPE", "-10", "16915415.45", "null"), Fakes.position("BTC", "1", "90000", "null")));
         w.update();
         assertEquals("$1692萬", w.screen().rows.get(0).value);
-        assertEquals("做空 HYPE +1", w.screen().rows.get(0).pill);
+        assertEquals("做空 HYPE 另 1 個", w.screen().rows.get(0).pill);
     }
 }

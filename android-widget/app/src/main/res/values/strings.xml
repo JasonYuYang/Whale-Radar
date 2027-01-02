@@ -38,7 +38,7 @@
     <string name="s6_value">$730K</string>
     <string name="s6_pill">Long HYPE</string>
     <string name="help_title">What this is and how to read it</string>
-    <string name="help_what">This is a list under test. It is not a signal and not investment advice.\n\nOne fixed rule picks six accounts once a day, at 14:00 UTC, from 288 large Hyperliquid accounts: the last 14 days of daily return divided by its swings, and an account stays until it falls out of the top ten. The widget shows the top ten; only the six marked “listed Nd” are on the list, and N is how many days in a row the rule has kept them there.\n\nWhat is being tested is the rule, not these people: places move fast and the list often changes within days. There is no evidence so far that this list beats picking at random.\n\nWhy 1.7 shows different people: up to 1.6 the widget ranked about 30 accounts on four scores, while the backtest used another rule and another list. Not one account was on both. Now the homepage, the widget and the backtest read the same list. The widget switches to it once the hourly data has been complete for 48 hours in a row; until then it keeps the old ranking, with scores.\n\nLimits: positions on other exchanges are invisible; what you see as a short may be half of a hedge. The line at the top reports price falls that already happened; it does not predict.</string>
+    <string name="help_what">This is a list under test. It is not a signal and not investment advice.\n\nOne fixed rule picks six accounts once a day, at 22:00 Taiwan time, from 288 large Hyperliquid accounts: the last 14 days of daily return divided by its swings, and an account stays until it falls out of the top ten. The widget shows the top ten; only the six marked “listed Nd” are on the list, and N is how many days in a row the rule has kept them there.\n\nWhat is being tested is the rule, not these people: places move fast and the list often changes within days. There is no evidence so far that this list beats picking at random.\n\nWhy 1.7 shows different people: up to 1.6 the widget ranked about 30 accounts on four scores, while the backtest used another rule and another list. Not one account was on both. Now the homepage, the widget and the backtest read the same list. The widget switches to it once the hourly data has been complete for 48 hours in a row; until then it keeps the old ranking, with scores.\n\nLimits: positions on other exchanges are invisible; what you see as a short may be half of a hedge. The line at the top reports price falls that already happened; it does not predict.</string>
     <string name="help_legend_title">What each number means</string>
     <string name="help_use_title">A one-minute routine</string>
     <string name="trader_open">View this account on Hyperliquid</string>
@@ -82,6 +82,8 @@
     <string name="help_flags_intro">The orange text under a name is something to know before following. Tap the row for the full explanation. The line at the top of the widget is the hourly risk line; tap it for the reasoning.</string>
     <string name="help_flags_note">No orange text does not mean safe, only that these checks found nothing. For the six on the list they are re-read every hour; for the others when their holdings change or once a day.</string>
     <string name="trader_know_when_list">This part is read once an hour for the six on the list, and for the others when their recorded holdings change or once a day. “Open positions” below is live.</string>
+    <string name="trader_day">Last 24 hours</string>
+    <string name="trader_day_note">Up to %1$s. Only the 12 tracked coins, net of trades both ways, all at the current price: a price move alone is not a change.</string>
     <string name="trader_habits">How he trades</string>
     <string name="trader_habits_none">Not on the list right now.</string>
     <string name="trader_habits_note">These are habits, not results. Across the two halves of the test period habits mostly carried over (correlation 0.53 to 0.72); profit did not (−0.20). Leverage above 3× is shown as 3× or more.</string>
@@ -105,14 +107,16 @@
     <string name="alerts_none">No notes right now.</string>
     <string name="alerts_act">ACTION</string>
     <string name="alerts_why">REASON</string>
-    <string name="alerts_facts">FACTS</string>
+    <string name="zone_taipei">Taiwan time</string>
+    <string name="zone_utc">UTC</string>
+    <string name="alerts_facts">FACTS (%1$s)</string>
     <string name="alerts_more">and %1$d more accounts</string>
     <string name="alerts_steps">REASONING</string>
     <string name="alerts_pass">Passes the bar: </string>
     <string name="alerts_fail">Does not pass the bar: </string>
     <string name="alerts_against">EVIDENCE AGAINST</string>
     <string name="alerts_drop">NO LONGER HOLDS WHEN</string>
-    <string name="alerts_until">%1$s, or after %2$s</string>
+    <string name="alerts_until">%1$s, or after %2$s (%3$s)</string>
     <string name="alerts_time">DATA TIME</string>
     <string-array name="help_legend">
         <item>Account|Start of the address. Tap the row for his positions and fills.</item>

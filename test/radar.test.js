@@ -137,3 +137,24 @@ test('an unfinished attempt yesterday does not shorten the retry today', async (
   s = await later(s, 1);
   assert.deepEqual([board(s), s.rankedAt === Date.now()], [[1, 2, 3, 4, 5, 6], true]);
 });
+
+test('my own accounts are read a few at a time, oldest first, and one that fails does not hold up the others', async () => {
+  const list = [`0x${'a'.repeat(40)}`], mine = ['1', '2', '3', '4'].map((c) => `0x${c.repeat(40)}`);
+  /** @type {string[]} */
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (async (/** @type {any} */ _, /** @type {any} */ o) => {
+    const { type, user } = JSON.parse(o.body);
+    if (type === 'userFillsByTime') { asked.push(user[2]); if (user === mine[0]) throw new Error('down'); }
+    return { ok: true, json: async () => type === 'clearinghouseState' ? { assetPositions: [] } : type === 'spotClearinghouseState' ? { balances: [] } : type === 'subAccounts' ? null : [] };
+  });
+  try {
+    let s = { ...emptyState([]), added: mine.map((address) => ({ address, name: 'x' })) }; const t = 1e12;
+    s = await refresh(s, t, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']); assert.equal(s.days[mine[0]].changes, null); assert.deepEqual(s.days[mine[1]].changes, []);
+    s = await refresh(s, t + 1e4, list); assert.deepEqual(asked.splice(0), []);     // refreshed again at once: the minute's requests are spent
+    s = await refresh(s, t + 6e4, list); assert.deepEqual(asked.splice(0).sort(), ['3', '4']);
+    s = await refresh(s, t + 12e4, list); assert.deepEqual(asked.splice(0), []);
+    s = await refresh(s, t + 6e5, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']);
+    s = await refresh(s, t - 864e5, list); assert.deepEqual(asked.splice(0).sort(), ['1', '2']); assert.equal(s.days[mine[3]], undefined);     // the clock was a day ahead and is set back
+  } finally { globalThis.fetch = real; }
+});

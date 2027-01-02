@@ -66,11 +66,13 @@ public class AlertsActivity extends Activity {
         List<Live.Card> cards = Live.cards(alerts);
         ui.heading(box, R.string.alerts_cards);
         if (cards.isEmpty()) ui.text(box, getString(alerts == null ? R.string.alerts_never : R.string.alerts_none), 14, false, R.color.sub, 0);
-        for (Live.Card c : cards) card(box, c, current);
+        // 1.7.3 之前的檔案，卡片上的時間是 UTC，而且沒寫
+        String cardZone = getString(alerts != null && "Asia/Taipei".equals(alerts.optString("cardTimes")) ? R.string.zone_taipei : R.string.zone_utc);
+        for (Live.Card c : cards) card(box, c, current, cardZone);
         ui.text(box, getString(R.string.disclaimer), 12, false, R.color.sub, 24);
     }
 
-    private void card(LinearLayout box, Live.Card c, boolean current) {
+    private void card(LinearLayout box, Live.Card c, boolean current, String cardZone) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
@@ -87,7 +89,7 @@ public class AlertsActivity extends Activity {
         part(card, R.string.alerts_why, ink);
         ui.text(card, c.why, 14, false, ink, 2);
 
-        part(card, R.string.alerts_facts, ink);
+        part(card, getString(R.string.alerts_facts, cardZone), ink);
         for (Live.Fact f : c.facts) {
             String who = f.who.length() >= 10 ? f.who.substring(0, 6) + "…" + f.who.substring(f.who.length() - 4) + "　" : "";
             ui.text(card, "· " + f.t + "　" + who + f.text, 13.5f, false, ink, 3);
@@ -109,7 +111,7 @@ public class AlertsActivity extends Activity {
         for (String a : c.against) ui.text(card, "· " + a, 13.5f, false, ink, 3);
 
         part(card, R.string.alerts_drop, ink);
-        ui.text(card, getString(R.string.alerts_until, c.drop, c.until), 13.5f, false, ink, 2);
+        ui.text(card, getString(R.string.alerts_until, c.drop, c.until, cardZone), 13.5f, false, ink, 2);
 
         part(card, R.string.alerts_time, ink);
         ui.text(card, at(c.dataTime), 13.5f, false, current ? R.color.ink : R.color.down, 2);
@@ -124,6 +126,10 @@ public class AlertsActivity extends Activity {
     }
 
     private void part(LinearLayout box, int res, int color) {
-        ui.text(box, getString(res), 12, true, color == R.color.ink ? R.color.accent : R.color.sub, 12);
+        part(box, getString(res), color);
+    }
+
+    private void part(LinearLayout box, String text, int color) {
+        ui.text(box, text, 12, true, color == R.color.ink ? R.color.accent : R.color.sub, 12);
     }
 }

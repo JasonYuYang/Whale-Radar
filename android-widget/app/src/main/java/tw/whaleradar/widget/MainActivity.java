@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
         value.setOrientation(LinearLayout.VERTICAL);
         value.setGravity(Gravity.END);
         value.addView(ui.label(w.money(1_450_000), 14, true, R.color.ink));
-        TextView pill = ui.label(w.side(false) + " HYPE +1", 10.5f, true, R.color.pill_ink);
+        TextView pill = ui.label(w.side(false) + " HYPE" + w.more(1), 10.5f, true, R.color.pill_ink);
         pill.setBackgroundResource(R.drawable.pill_down);
         pill.setPadding(ui.dp(5), ui.dp(1), ui.dp(5), ui.dp(1));
         value.addView(pill);

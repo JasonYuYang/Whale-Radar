@@ -9,13 +9,17 @@ export const STALE_HOURS = 3;     // the same limit as backtest/rule.json (healt
 /** @typedef {import('./insights.js').Insight} Insight */
 /**
  * @typedef {{a:string, name:string, place:number, held:boolean, lev:number|null, turn:number|null, turnDays:number|null,
- *   side:{dir:string, label:string}, info:Insight|null, infoAt:string|null}} Row
- * @typedef {{v:number, ready:boolean, at:string, dataTime:string, pool:number, total:number, status:string, rows:Row[]}} List
+ *   side:{dir:string, label:string}, info:Insight|null, infoAt:string|null,
+ *   coins?:Record<string, number>|null, changes?:import('./day.js').Change[]|null}} Row
+ * @typedef {{v:number, ready:boolean, at:string, dataTime:string, pool:number, total:number, status:string, changeUsd?:number, rows:Row[]}} List
  * @typedef {{status:string, goodUntil:string, dataTime:string, line:{code:string, text:string, coins?:string[]},
  *   lastRisk?:{at:string, coins:string[]}|null}} Alerts
  * @typedef {{list:List|null, alerts:Alerts|null, tried:boolean}} Live
  */
 
+/** The two fields a file from before this release does not have. @param {any} r */
+const bookOk = (r) => (r.coins == null || (typeof r.coins === 'object' && Object.values(r.coins).every(Number.isFinite)))
+  && (r.changes == null || (Array.isArray(r.changes) && r.changes.every((/** @type {any} */ c) => typeof c?.coin === 'string' && Number.isFinite(c.was) && Number.isFinite(c.now))));
 /** @param {any} x @returns {List|null} */
 export function parseList(x) {
   const num = (/** @type {unknown} */ v) => v === null || (typeof v === 'number' && Number.isFinite(v));
@@ -23,9 +27,9 @@ export function parseList(x) {
     && Number.isFinite(Date.parse(x.at)) && Number.isFinite(Date.parse(x.dataTime))
     && x.rows.every((/** @type {any} */ r) => /^0x[0-9a-f]{40}$/.test(r?.a) && typeof r.name === 'string' && Number.isInteger(r.place) && typeof r.held === 'boolean'
       && r.place >= 1 && typeof r.side?.label === 'string' && typeof r.side.dir === 'string' && num(r.lev) && !(r.lev < 0) && num(r.turn) && !(r.turn < 0)
-      && (r.infoAt == null || Number.isFinite(Date.parse(r.infoAt)))
+      && bookOk(r) && (r.infoAt == null || Number.isFinite(Date.parse(r.infoAt)))
       && (r.info === null || (typeof r.info === 'object' && (r.info.unread === undefined || Array.isArray(r.info.unread)))))
-    && typeof x.ready === 'boolean' && x.rows.filter((/** @type {any} */ r) => r.held).length <= 6;
+    && (x.changeUsd === undefined || Number.isFinite(x.changeUsd)) && typeof x.ready === 'boolean' && x.rows.filter((/** @type {any} */ r) => r.held).length <= 6;
   return ok ? x : null;
 }
 /** @param {any} x @returns {Alerts|null} */
