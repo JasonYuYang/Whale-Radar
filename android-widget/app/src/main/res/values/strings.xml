@@ -16,7 +16,7 @@
     <string name="s1_name">Sample A</string>
     <string name="s1_sub">#1 · Long</string>
     <string name="s1_value">$4.20M</string>
-    <string name="s1_pill">Long BTC, 2 more</string>
+    <string name="s1_pill">Long BTC +2</string>
     <string name="s2_name">Sample B</string>
     <string name="s2_sub">#2 · Short</string>
     <string name="s2_value">$1.80M</string>
@@ -28,7 +28,7 @@
     <string name="s4_name">Sample D</string>
     <string name="s4_sub">#4 · Long</string>
     <string name="s4_value">$960K</string>
-    <string name="s4_pill">Long SOL, 1 more</string>
+    <string name="s4_pill">Long SOL +1</string>
     <string name="s5_name">Sample E</string>
     <string name="s5_sub">#5 · Net short</string>
     <string name="s5_value">$2.60M</string>
@@ -107,20 +107,22 @@
     <string name="alerts_none">No notes right now.</string>
     <string name="alerts_act">ACTION</string>
     <string name="alerts_why">REASON</string>
-    <string name="alerts_facts">FACTS (TAIWAN TIME)</string>
+    <string name="zone_taipei">Taiwan time</string>
+    <string name="zone_utc">UTC</string>
+    <string name="alerts_facts">FACTS (%1$s)</string>
     <string name="alerts_more">and %1$d more accounts</string>
     <string name="alerts_steps">REASONING</string>
     <string name="alerts_pass">Passes the bar: </string>
     <string name="alerts_fail">Does not pass the bar: </string>
     <string name="alerts_against">EVIDENCE AGAINST</string>
     <string name="alerts_drop">NO LONGER HOLDS WHEN</string>
-    <string name="alerts_until">%1$s, or after %2$s (Taiwan time)</string>
+    <string name="alerts_until">%1$s, or after %2$s (%3$s)</string>
     <string name="alerts_time">DATA TIME</string>
     <string-array name="help_legend">
         <item>Account|Start of the address. Tap the row for his positions and fills.</item>
         <item>Place and side|His place under the fixed rule, and his net side after longs, shorts and spot in every market are set against each other. “Net long / Net short” means the position shown points the other way. There is no overall score. Before the switch this shows the old rank and score.</item>
         <item>7-day P&amp;L|Green is up over the 7 days, red is down; grey means the data is old.</item>
-        <item>Top position|Size, side and coin of his largest main-market position. Not his capital. “1 more” means one more position, possibly the other way.</item>
+        <item>Top position|Size, side and coin of his largest main-market position. Not his capital. “+1” means one more position, possibly the other way.</item>
         <item>To liquidation|How far price must move against his most exposed position before it is liquidated. Red below 10%. It is his number: with more leverage you are liquidated much sooner.</item>
         <item>Orange warnings|Things to know before following, two at most. Each is explained below.</item>
     </string-array>

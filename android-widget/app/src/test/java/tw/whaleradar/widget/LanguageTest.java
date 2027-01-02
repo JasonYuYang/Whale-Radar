@@ -111,7 +111,7 @@ public class LanguageTest {
         assertEquals("name1", s.rows.get(0).name);
         assertEquals("#1 · Score 90", s.rows.get(0).sub);
         assertEquals("$16.9M", s.rows.get(0).value);
-        assertEquals("Short HYPE, 1 more", s.rows.get(0).pill);
+        assertEquals("Short HYPE +1", s.rows.get(0).pill);
         assertEquals("None", s.rows.get(0).liq);
         assertEquals("No position", s.rows.get(1).value);
         assertEquals("", s.rows.get(1).pill);

@@ -207,7 +207,7 @@ export function alertsNow(M, S, rule, health, now) {
   const a = S.advise(M, M.T), ok = c => FULL.every(k => Array.isArray(c[k]) ? c[k].length : c[k]), cards = a.cards.filter(ok), st = status(health, rule, now);
   const risk = cards.filter(c => c.level === 'risk').map(c => c.coin);
   const line = !st.ok ? { code: 'incomplete', text: INCOMPLETE } : risk.length ? { code: 'risk', coins: risk, text: `急跌：${risk.slice(0, 2).join('、')}${risk.length > 2 ? ` 等 ${risk.length} 檔` : ''}，預期波動變大，方向不明` } : { code: 'none', text: QUIET };
-  return { v: 1, rule: rule.id, asof: M.d.h0 + M.T, dataTime: iso(M.d.h0 + M.T), goodUntil: iso(M.d.h0 + M.T + rule.health.staleHours), ifStale: INCOMPLETE, status: st.ok ? 'ok' : 'incomplete', why: st.why, line,
+  return { v: 1, rule: rule.id, asof: M.d.h0 + M.T, cardTimes: 'Asia/Taipei', dataTime: iso(M.d.h0 + M.T), goodUntil: iso(M.d.h0 + M.T + rule.health.staleHours), ifStale: INCOMPLETE, status: st.ok ? 'ok' : 'incomplete', why: st.why, line,
     cards: st.ok ? cards.map(c => ({ ...c, dataTime: iso(M.d.h0 + M.T) })) : [], hidden: a.cards.length - cards.length, quiet: st.ok ? a.quiet : [], ended: st.ok ? a.ended : [] };
 }
 

@@ -180,12 +180,12 @@ function labelOf(row, main) {
 
 /**
  * The biggest position of an account further down the list, as list.json has it, and the largest one against its side, so that
- * 「偏多」 never hides a big short. @param {import('./live.js').Row} r
+ * 「偏多」 never hides a big short. Once the side is unknown his details are older than his holdings on record, so those are used. @param {import('./live.js').Row} r
  */
 function topOf(r) {
-  const top = r.info?.top, held = Object.entries(r.coins ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-  const main = top ? { coin: top.coin, long: top.long, usd: top.value, entry: top.entry } : !r.info && held ? { coin: held[0], long: held[1] > 0, usd: Math.abs(held[1]), entry: null } : null;
-  if (!main) return [r.info || r.coins ? '沒有倉位' : '倉位沒讀到'];
+  const known = !!r.info && r.side.dir !== 'unknown', top = known ? r.info?.top : null, held = Object.entries(r.coins ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+  const main = top ? { coin: top.coin, long: top.long, usd: top.value, entry: top.entry } : !known && held ? { coin: held[0], long: held[1] > 0, usd: Math.abs(held[1]), entry: null } : null;
+  if (!main) return [known || r.coins ? '沒有倉位' : '倉位沒讀到'];
   const back = against(r.coins, main.long), word = (/** @type {boolean} */ long) => side(/** @type {Position} */ ({ size: long ? 1 : -1 }));
   return ['最大倉 ', word(main.long), ` ${main.coin} ${money(main.usd)}${main.entry ? `（${entry(main.entry)}）` : ''}`, ...(back ? ['，也有', word(!main.long), ` ${back.coin} ${money(Math.abs(back.usd))}`] : [])];
 }
@@ -216,7 +216,7 @@ function renderList(rows, list) {
     const ps = state.snapshots[p.address]?.positions, day = dayOf(state.days, p.address, Date.now());
     return h('li', {},
       h('span', {}, p.name, ps && !isCurrent(state, p.address, Date.now()) ? h('span', { className: 'sub down' }, '讀不到最新倉位，以下是舊的') : null, h('span', { className: 'sub' }, ...(!ps ? ['還沒讀到'] : ps.length ? book(ps) : ['空倉'])),
-        h('span', { className: 'sub' }, dayText(day?.changes, { money, scope: '，主市場', cut: day?.cut }))),
+        h('span', { className: 'sub' }, day ? dayText(day.changes, { money, scope: '，主市場', cut: day.cut }) : '24 小時內的變動還沒讀到')),
       h('button', { type: 'button', ariaLabel: `移除 ${p.name}`, onclick: () => remove(p.address) }, '移除'));
   }));
   $('foot').textContent = '只讀公開倉位，看不到他們在其他交易所的單。名次來自前 14 天，排在前面可能只是運氣。不是投資建議。';

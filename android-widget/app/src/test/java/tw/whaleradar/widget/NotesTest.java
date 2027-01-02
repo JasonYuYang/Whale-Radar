@@ -130,6 +130,7 @@ public class NotesTest {
                 + "{\"coin\":\"SOL\",\"was\":1380000,\"now\":8270000},{\"coin\":\"HYPE\",\"was\":0,\"now\":-500000},{\"coin\":\"ZEC\",\"was\":-8000000,\"now\":-2000000}]}");
         assertEquals(java.util.Arrays.asList("平掉 ETH 多單 $373萬", "BTC 由空單 $60萬 反手成多單 $48萬", "SOL 多單由 $138萬 加到 $827萬", "新開 HYPE 空單 $50萬", "ZEC 空單由 $800萬 減到 $200萬"),
                 Notes.day(row, 250000, Words.ZH));
+        assertEquals("BTC 多單 $1.00億，加了 $30萬", Words.ZH.change("BTC", 100.1e6, 100.4e6));
         assertEquals("Closed ETH long, $3.73M", Notes.day(row, 250000, Words.EN).get(0));
         assertEquals(java.util.Collections.singletonList("12 檔幣沒有超過 $25萬 的變動"), Notes.day(new JSONObject("{\"changes\":[]}"), 250000, Words.ZH));
         for (JSONObject bad : new JSONObject[] {null, new JSONObject(), new JSONObject("{\"changes\":null}"), new JSONObject("{\"changes\":[{\"coin\":\"ETH\",\"was\":1}]}")})

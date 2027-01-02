@@ -2,7 +2,7 @@
 // Its own file, so a cached copy of an older module can never be missing something the page needs.
 
 /** @typedef {{coin:string, was:number, now:number}} Change   dollars at the current price, long above zero; a move in the price alone is no change */
-/** @typedef {{t:number, changes:Change[], cut:boolean}} Day   cut: too many trades to know where the 24 hours began, so nothing is said about them */
+/** @typedef {{t:number, changes:Change[]|null, cut:boolean}} Day   cut: too many trades to know where the 24 hours began, so nothing is said about them; changes null: the read failed */
 
 export const CHANGE_USD = 250_000;     // the same size as `eventUsd` in backtest/engine.js; a test holds them together
 export const DUST_USD = 10_000;        // for counting sides only: a few hundred dollars left over is not a side; the page says so
@@ -28,7 +28,9 @@ export function changeText({ coin, was, now }, money) {
   if (!was) return `新開 ${coin} ${side(now)} ${b}`;
   if (!now) return `平掉 ${coin} ${side(was)} ${a}`;
   if (was * now < 0) return `${coin} 由${side(was)} ${a} 反手成${side(now)} ${b}`;
-  return `${coin} ${side(now)}由 ${a} ${Math.abs(now) > Math.abs(was) ? '加' : '減'}到 ${b}`;
+  const bigger = Math.abs(now) > Math.abs(was);
+  if (a === b) return `${coin} ${side(now)} ${b}，${bigger ? '加' : '減'}了 ${money(Math.abs(now - was))}`;     // too close for the rounding to show
+  return `${coin} ${side(now)}由 ${a} ${bigger ? '加' : '減'}到 ${b}`;
 }
 
 /**
