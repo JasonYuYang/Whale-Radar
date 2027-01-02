@@ -97,7 +97,10 @@ listFile.rows = list.rows.map(({ places, ...x }) => { const c = usable(x) ? cach
   const passed = !!c && c.t < started && moved(x), eq = state.eq[r], lev = eq && (state.last + 1) * L.HOUR - eq[1] <= EQUITY_MAX_AGE ? x.lev : null;
   return { ...x, lev, ...L.turnover(hours, r, eq ? eq[0] : 0, rule.look), name: nameOf(x.a), side: passed ? { dir: 'unknown', label: '方向不明' } : sideOf(info), info, infoAt: c ? new Date(c.t).toISOString() : null }; });
 write(path.join(out, 'list.json'), { v: 2, ...listFile, dataTime: L.iso(state.last + 1), status: state.health.status, ready: !!state.switched, readySince: state.switched ?? null, okHours, note: '測試中的名單。這不是成績排名，也不是投資建議。' });
-write(path.join(out, 'alerts.json'), { ...L.alertsNow(M, S, rule, state.health, clock()), health: state.health });
+const alertsFile = L.alertsNow(M, S, rule, state.health, clock());
+// The last line made from complete data. If it was a warning, screens keep showing it, with its time, while the data is incomplete.
+if (alertsFile.status === 'ok') state.lastRisk = alertsFile.line.code === 'risk' ? { at: alertsFile.dataTime, coins: alertsFile.line.coins } : null;
+write(path.join(out, 'alerts.json'), { ...alertsFile, lastRisk: state.lastRisk ?? null, health: state.health });
 
 // 3. ten people followed for 30 days without a change (backtest/follow.js). The start is the first selection hour that has not been read
 // yet when this first runs on main, so nobody is chosen with a result in hand. Start and people are then kept in state.json and never set again.

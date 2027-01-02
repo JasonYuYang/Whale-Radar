@@ -1,9 +1,10 @@
 import { test } from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { sideOf, unread, warnings } from '../src/notes.js';
 import { emptyState, withPool } from '../src/radar.js';
 import { fetchLive } from '../src/live.js';
-import { INCOMPLETE, heldRows, parseAlerts, parseList, riskLine } from '../src/live.js';
+import { INCOMPLETE, STALE_HOURS, heldRows, parseAlerts, parseList, riskLine } from '../src/live.js';
 
 /** @param {object} [more] @returns {any} */
 const info = (more) => ({
@@ -50,7 +51,8 @@ const alerts = (/** @type {object} */ more) => ({ status: 'ok', goodUntil: new D
 
 test('risk line: incomplete data comes before anything else', () => {
   const now = Date.now();
-  assert.equal(riskLine(alerts({}), now).text, '今天沒有新的風險警示');
+  assert.match(riskLine(alerts({}), now).text, /^今天沒有新的風險警示/);
+  assert.equal(STALE_HOURS, JSON.parse(fs.readFileSync(new URL('../backtest/rule.json', import.meta.url), 'utf8')).health.staleHours);
   assert.equal(riskLine(alerts({ line: { code: 'risk', text: '急跌：ETH、SOL，預期波動變大，方向不明' } }), now).code, 'risk');
   for (const a of [null, alerts({ status: 'incomplete' }), alerts({ goodUntil: new Date(now - 1).toISOString() }),
     alerts({ goodUntil: new Date(now - 1).toISOString(), line: { code: 'risk', text: '急跌：ETH，預期波動變大，方向不明' } })]) {

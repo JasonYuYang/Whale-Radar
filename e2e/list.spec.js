@@ -38,7 +38,7 @@ const MINE = `0x${'9'.repeat(40)}`;
 
 /** @param {import('@playwright/test').Page} page @param {Record<string, unknown>} live */
 async function fake(page, live) {
-  const world = { down: false, slow: 0, live, types: /** @type {string[]} */ ([]), users: /** @type {Set<string>} */ (new Set()) };
+  const world = { down: false, slow: 0, mute: '', live, types: /** @type {string[]} */ ([]), users: /** @type {Set<string>} */ (new Set()) };
   await page.context().route(POOL_URL, (route) => route.abort());
   await page.context().route(`${LIVE_URL}**`, (route) => {
     const f = world.live[route.request().url().slice(LIVE_URL.length).split('?')[0]];
@@ -48,6 +48,7 @@ async function fake(page, live) {
     if (world.down) return route.abort();
     if (world.slow) await new Promise((r) => setTimeout(r, world.slow));
     const { type, user } = route.request().postDataJSON();
+    if (user === world.mute) return route.abort();
     world.types.push(type); world.users.add(user);
     const now = Date.now(), n = parseInt(String(user).slice(2, 6), 16) % 7 + 1, series = Array.from({ length: 31 }, (_, d) => [now - (30 - d) * 864e5, String(d * 5000 + (d % 2) * 900 * n)]);   // steady gains with some noise, so the old page can rank them
     const period = { pnlHistory: series, accountValueHistory: series.map(([t]) => [t, '1000000']) };
@@ -116,7 +117,7 @@ test('before the switch: the page keeps its own six and says the backtest is abo
   await expect(page.locator('#board > li')).toHaveCount(6);
   expect(await ids(page)).not.toEqual(HELD);
   await expect(page.locator('#board-note')).toHaveText('回測用的是另一份名單，成績不代表上面這 6 人。');
-  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#risk')).toContainText(QUIET);
 });
 
 for (const [name, files, text] of /** @type {[string, Record<string, unknown>, string][]} */ ([
@@ -129,7 +130,7 @@ for (const [name, files, text] of /** @type {[string, Record<string, unknown>, s
   test(`risk line: ${name}`, async ({ page }) => {
     await fake(page, { 'list.json': list(true), ...files });
     await page.goto('/');
-    await expect(page.locator('#risk')).toHaveText(text);
+    await expect(page.locator('#risk')).toHaveText(text === NO ? NO : new RegExp(`^${text}（資料 .+）$`));
     await expect(page.locator('#risk')).toHaveAttribute('href', './backtest/#sug');
     if (text === NO) await expect(page.locator('body')).not.toContainText(QUIET);
   });
@@ -138,7 +139,7 @@ for (const [name, files, text] of /** @type {[string, Record<string, unknown>, s
 test('risk line: with the network gone, an old "nothing new" turns into incomplete once its time is up', async ({ page }) => {
   const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts({ goodUntil: new Date(Date.now() + 4000).toISOString() }) });
   await page.goto('/');
-  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#risk')).toContainText(QUIET);
   world.down = true;
   await page.waitForTimeout(4500);
   await page.reload();
@@ -151,12 +152,12 @@ test('risk line: with the network gone, an old "nothing new" turns into incomple
 test('risk line: a new warning shows at once, even while the exchange is slow to answer', async ({ page }) => {
   const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
   await page.goto('/');
-  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#risk')).toContainText(QUIET);
   await expect(page.locator('#status')).toContainText('讀到');
   world.slow = 6000;
   world.live['alerts.json'] = alerts({ line: { code: 'risk', coins: ['BTC'], text: '急跌：BTC，預期波動變大，方向不明' } });
   await page.getByRole('button', { name: '重新整理' }).click();
-  await expect(page.locator('#risk')).toHaveText('急跌：BTC，預期波動變大，方向不明', { timeout: 3000 });
+  await expect(page.locator('#risk')).toContainText('急跌：BTC，預期波動變大，方向不明', { timeout: 3000 });
 });
 
 test('after the switch: adding and removing my own account keeps the positions of the six on screen', async ({ page }) => {
@@ -220,7 +221,7 @@ test('after the switch: a side that was not read this hour carries its own time'
 test('risk line: when alerts.json stops being readable, an earlier "nothing new" does not stay', async ({ page }) => {
   const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
   await page.goto('/');
-  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#risk')).toContainText(QUIET);
   await expect(page.locator('#status')).toContainText('讀到');
   delete world.live['alerts.json'];     // the server answers 404
   await page.getByRole('button', { name: '重新整理' }).click();
@@ -251,7 +252,7 @@ test('the page of the release before this one works with this script: the cache 
   await page.route((url) => url.pathname === '/' || url.pathname === '/index.html', (route) => route.fulfill({ contentType: 'text/html', body: old }));
   await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
   await page.goto('/');
-  await expect(page.locator('#risk')).toHaveText(QUIET);
+  await expect(page.locator('#risk')).toContainText(QUIET);
   await expect(page.locator('#board > li')).toHaveCount(6);
   await expect(page.locator('#pool-title')).toHaveText('我的觀察');
   await page.reload();
@@ -285,3 +286,33 @@ test('wording: no screen calls anyone the best, tells anyone to copy, or tells a
     await page.context().unrouteAll();
   }
 });
+
+test('risk line: a warning does not disappear when the data goes stale', async ({ page }) => {
+  const line = { code: 'risk', coins: ['ETH', 'SOL', 'BTC'], text: '急跌：ETH、SOL 等 3 檔，預期波動變大，方向不明' }, dataTime = iso(Date.now() - 4 * 36e5);
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts({ dataTime, goodUntil: iso(Date.now() - 36e5), line }) });
+  await page.goto('/');
+  await expect(page.locator('#risk')).toHaveText(new RegExp(`^${NO}。最後一次警示（.+）：急跌 ETH、SOL 等 3 檔$`));
+  // the job itself says incomplete: the file then carries the last warning
+  world.live['alerts.json'] = alerts({ status: 'incomplete', line: { code: 'incomplete', text: NO }, lastRisk: { at: dataTime, coins: ['STRK'] } });
+  await page.reload();
+  await expect(page.locator('#risk')).toHaveText(new RegExp(`^${NO}。最後一次警示（.+）：急跌 STRK$`));
+});
+
+test('after the switch: a position that was not read is not shown as safe or flat', async ({ page }) => {
+  const world = await fake(page, { 'list.json': list(true), 'alerts.json': alerts() });
+  world.mute = HELD[0];
+  await page.goto('/');
+  const row = page.locator('#board > li').first();
+  await expect(page.locator('#board > li').nth(1)).toContainText('最大倉 做多 BTC');
+  await expect(row).toContainText('倉位沒讀到');
+  await expect(row).toContainText('離強平 不明');
+  await expect(row).not.toContainText('離強平 無');
+});
+
+for (const [name, more] of /** @type {[string, object][]} */ ([['more than 3 hours old', { dataTime: iso(Date.now() - 3.5 * 36e5) }], ['marked incomplete', { status: 'incomplete' }]])) {
+  test(`after the switch: a list ${name} says so`, async ({ page }) => {
+    await fake(page, { 'list.json': { ...list(true), ...more }, 'alerts.json': alerts() });
+    await page.goto('/');
+    await expect(page.locator('#notice')).toContainText('資料不完整：名單是');
+  });
+}
